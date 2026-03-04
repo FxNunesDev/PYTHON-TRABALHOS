@@ -1,0 +1,3862 @@
+rules:
+- id: R001
+  when_all:
+  - ABASTECIMENTO
+  - CARRO
+  set:
+    tipo_id: '1'
+    categoria_id: '130950'
+    fornecedor_id: '15338'
+    centro_id: '1626'
+    forma_pagamento: '1'
+  stats:
+    n: 75
+  exemplo_detalhes: CD ABASTECIMENTO CARRO - PIX
+- id: R002
+  when_all:
+  - SIMPLES
+  - NACIONAL
+  - PARC
+  set:
+    tipo_id: '3'
+    categoria_id: '128301'
+    fornecedor_id: '16382'
+    centro_id: '2186'
+    forma_pagamento: '2'
+  stats:
+    n: 60
+  exemplo_detalhes: 'SIMPLES NACIONAL PARC 1/145 CNPJ: 27.366.769/0001-84'
+- id: R003
+  when_all:
+  - STG
+  - ABASTECIMENTO
+  - CARRO
+  set:
+    tipo_id: '1'
+    categoria_id: '130950'
+    fornecedor_id: '15341'
+    centro_id: '1626'
+    forma_pagamento: '1'
+  stats:
+    n: 58
+  exemplo_detalhes: STG ABASTECIMENTO CARRO - PIX
+- id: R004
+  when_all:
+  - MICROLATAS
+  set:
+    tipo_id: '1'
+    categoria_id: '130947'
+    fornecedor_id: '12366'
+    centro_id: '1624'
+    forma_pagamento: '1'
+  stats:
+    n: 49
+  exemplo_detalhes: CD MICROLATAS - PIX
+- id: R005
+  when_all:
+  - STG
+  - PECAS
+  set:
+    tipo_id: '1'
+    categoria_id: '130946'
+    fornecedor_id: '12365'
+    centro_id: '1624'
+    forma_pagamento: '1'
+  stats:
+    n: 36
+  exemplo_detalhes: STG GT PECAS - PIX
+- id: R006
+  when_all:
+  - PECAS
+  - MERCADO
+  - LIVRE
+  set:
+    tipo_id: '1'
+    categoria_id: '130947'
+    fornecedor_id: '12367'
+    centro_id: '1624'
+    forma_pagamento: '1'
+  stats:
+    n: 35
+  exemplo_detalhes: CD - PECAS MERCADO LIVRE
+- id: R007
+  when_all:
+  - STG
+  - GALAO
+  - ABASTECIMENTO
+  set:
+    tipo_id: '1'
+    categoria_id: '130950'
+    fornecedor_id: '15341'
+    centro_id: '1626'
+    forma_pagamento: '1'
+  stats:
+    n: 33
+  exemplo_detalhes: STG GALAO ABASTECIMENTO - PIX
+- id: R008
+  when_all:
+  - MARIA
+  - AMELIA
+  - MESADA
+  set:
+    tipo_id: '4'
+    categoria_id: '138688'
+    fornecedor_id: '13145'
+    centro_id: '1625'
+    forma_pagamento: '1'
+  stats:
+    n: 30
+  exemplo_detalhes: MARIA AMELIA MESADA SEMANAL
+- id: R009
+  when_all:
+  - ABASTECIMENTO
+  - CARRO
+  set:
+    tipo_id: '1'
+    categoria_id: '130950'
+    fornecedor_id: '15338'
+    centro_id: '1626'
+    forma_pagamento: '1'
+  stats:
+    n: 30
+  exemplo_detalhes: CD - ABASTECIMENTO CARRO
+- id: R010
+  when_all:
+  - COMB
+  - FELIPE
+  set:
+    tipo_id: '4'
+    categoria_id: '128368'
+    fornecedor_id: '12273'
+    centro_id: '1627'
+    forma_pagamento: '1'
+  stats:
+    n: 29
+  exemplo_detalhes: COMB FELIPE - PIX
+- id: R011
+  when_all:
+  - WERLEY
+  - ADIANTAMENTO
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '12298'
+    centro_id: '1655'
+    forma_pagamento: '1'
+  stats:
+    n: 27
+  exemplo_detalhes: WERLEY ADIANTAMENTO - PIX
+- id: R012
+  when_all:
+  - CIGANO
+  - ADIANTAMENTO
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '16360'
+    centro_id: '1657'
+    forma_pagamento: '1'
+  stats:
+    n: 25
+  exemplo_detalhes: CIGANO ADIANTAMENTO - PIX
+- id: R013
+  when_all:
+  - THINNER
+  - LIMPEZA
+  set:
+    tipo_id: '1'
+    categoria_id: '131127'
+    fornecedor_id: '13168'
+    centro_id: '1657'
+    forma_pagamento: '1'
+  stats:
+    n: 24
+  exemplo_detalhes: THINNER LIMPEZA - PIX
+- id: R014
+  when_all:
+  - FINANC
+  - FRONTIER
+  - 24X
+  set:
+    tipo_id: '1'
+    categoria_id: '128347'
+    fornecedor_id: '12385'
+    centro_id: '10455'
+    forma_pagamento: '1'
+  stats:
+    n: 24
+  exemplo_detalhes: FINANC FRONTIER 24X - ACABA
+- id: R015
+  when_all:
+  - NAN
+  set:
+    tipo_id: '1'
+    categoria_id: '128347'
+    fornecedor_id: '32724'
+    centro_id: '10455'
+    forma_pagamento: '1'
+  stats:
+    n: 24
+  exemplo_detalhes: NAN
+- id: R016
+  when_all:
+  - MERCADO
+  - LIVRE
+  - PECAS
+  set:
+    tipo_id: '1'
+    categoria_id: '130947'
+    fornecedor_id: '12367'
+    centro_id: '1624'
+    forma_pagamento: '1'
+  stats:
+    n: 24
+  exemplo_detalhes: CD - MERCADO LIVRE PECAS
+- id: R017
+  when_all:
+  - FINANC
+  - FREELANDER
+  - PARC
+  set:
+    tipo_id: '4'
+    categoria_id: '128351'
+    fornecedor_id: '12288'
+    centro_id: '1625'
+    forma_pagamento: '2'
+  stats:
+    n: 22
+  exemplo_detalhes: FINANC FREELANDER 36 PARC
+- id: R018
+  when_all:
+  - STG
+  - ABASTECIMENTO
+  - CARRO
+  set:
+    tipo_id: '1'
+    categoria_id: '130950'
+    fornecedor_id: '15341'
+    centro_id: '1626'
+    forma_pagamento: '1'
+  stats:
+    n: 21
+  exemplo_detalhes: STG - ABASTECIMENTO CARRO
+- id: R019
+  when_all:
+  - PAULINHO
+  - ADIANTAMENTO
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '12309'
+    centro_id: '1667'
+    forma_pagamento: '1'
+  stats:
+    n: 19
+  exemplo_detalhes: PAULINHO ADIANTAMENTO - PIX
+- id: R020
+  when_all:
+  - PECAS
+  - MARCELO
+  set:
+    tipo_id: '1'
+    categoria_id: '130947'
+    fornecedor_id: '14322'
+    centro_id: '1624'
+    forma_pagamento: '1'
+  stats:
+    n: 16
+  exemplo_detalhes: CD PECAS MARCELO - PIX
+- id: R021
+  when_all:
+  - JONATHAN
+  - CONSULTOR
+  - JURID
+  set:
+    tipo_id: '1'
+    categoria_id: '240290'
+    fornecedor_id: '74240'
+    centro_id: '1690'
+    forma_pagamento: '1'
+  stats:
+    n: 16
+  exemplo_detalhes: JONATHAN CONSULTOR JURID SEMANAL
+- id: R022
+  when_all:
+  - STG
+  - MICROLATAS
+  set:
+    tipo_id: '1'
+    categoria_id: '130947'
+    fornecedor_id: '12366'
+    centro_id: '1624'
+    forma_pagamento: '1'
+  stats:
+    n: 15
+  exemplo_detalhes: STG MICROLATAS - PIX
+- id: R023
+  when_all:
+  - PECAS
+  - MALP
+  set:
+    tipo_id: '1'
+    categoria_id: '130947'
+    fornecedor_id: '42291'
+    centro_id: '1624'
+    forma_pagamento: '1'
+  stats:
+    n: 15
+  exemplo_detalhes: CD PECAS MALP - PIX
+- id: R024
+  when_all:
+  - ALZIRA
+  - SEMANAL
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '21548'
+    centro_id: '1625'
+    forma_pagamento: '1'
+  stats:
+    n: 15
+  exemplo_detalhes: PAGTO ALZIRA SEMANAL
+- id: R025
+  when_all:
+  - FORMATURA
+  - MARIA
+  - AMELIA
+  set:
+    tipo_id: '4'
+    categoria_id: '138688'
+    fornecedor_id: '13145'
+    centro_id: '1625'
+    forma_pagamento: '1'
+  stats:
+    n: 14
+  exemplo_detalhes: FORMATURA MARIA AMELIA
+- id: R026
+  when_all:
+  - MARIA
+  - AMELIA
+  - MESADA
+  set:
+    tipo_id: '4'
+    categoria_id: '138688'
+    fornecedor_id: '13145'
+    centro_id: '1625'
+    forma_pagamento: '1'
+  stats:
+    n: 14
+  exemplo_detalhes: MARIA AMELIA MESADA - PIX
+- id: R027
+  when_all:
+  - ALZIRA
+  - SEMANAL
+  set:
+    tipo_id: '4'
+    categoria_id: '128351'
+    fornecedor_id: '21548'
+    centro_id: '1625'
+    forma_pagamento: '1'
+  stats:
+    n: 14
+  exemplo_detalhes: ALZIRA SEMANAL - PIX
+- id: R028
+  when_all:
+  - BREDE
+  - ADIANTAMENTO
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '12312'
+    centro_id: '1657'
+    forma_pagamento: '1'
+  stats:
+    n: 14
+  exemplo_detalhes: BREDE ADIANTAMENTO - PIX
+- id: R029
+  when_all:
+  - BATERIA
+  set:
+    tipo_id: '1'
+    categoria_id: '130953'
+    fornecedor_id: '12380'
+    centro_id: '1624'
+    forma_pagamento: '1'
+  stats:
+    n: 14
+  exemplo_detalhes: CD 1 BATERIA - PIX
+- id: R030
+  when_all:
+  - CIGANO
+  - ADIANTAMENTO
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '16360'
+    centro_id: '1657'
+    forma_pagamento: '1'
+  stats:
+    n: 13
+  exemplo_detalhes: CIGANO ADIANTAMENTO
+- id: R031
+  when_all:
+  - PECAS
+  - CARTAO
+  set:
+    tipo_id: '1'
+    categoria_id: '130947'
+    fornecedor_id: '15105'
+    centro_id: '1624'
+    forma_pagamento: '1'
+  stats:
+    n: 13
+  exemplo_detalhes: PAGTO PECAS CARTAO
+- id: R032
+  when_all:
+  - STG
+  - BATERIA
+  set:
+    tipo_id: '1'
+    categoria_id: '130953'
+    fornecedor_id: '12380'
+    centro_id: '1624'
+    forma_pagamento: '1'
+  stats:
+    n: 13
+  exemplo_detalhes: STG 1 BATERIA - PIX
+- id: R033
+  when_all:
+  - CONSORCIO
+  - ITAU
+  - MAE
+  set:
+    tipo_id: '4'
+    categoria_id: '153002'
+    fornecedor_id: '12284'
+    centro_id: '1625'
+    forma_pagamento: '1'
+  stats:
+    n: 13
+  exemplo_detalhes: CONSORCIO ITAU MAE
+- id: R034
+  when_all:
+  - ANDRE
+  - POLIDOR
+  - ADIANTAMENTO
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '14406'
+    centro_id: '1657'
+    forma_pagamento: '1'
+  stats:
+    n: 12
+  exemplo_detalhes: ANDRE POLIDOR ADIANTAMENTO
+- id: R035
+  when_all:
+  - ALUGUEL
+  - SERVIDOR
+  - PARA
+  set:
+    tipo_id: '1'
+    categoria_id: '128321'
+    fornecedor_id: '17110'
+    centro_id: '1627'
+    forma_pagamento: '2'
+  stats:
+    n: 12
+  exemplo_detalhes: ALUGUEL SERVIDOR PARA SISTEMA
+- id: R036
+  when_all:
+  - JUROS
+  - GARANTIDA
+  set:
+    tipo_id: '1'
+    categoria_id: '128348'
+    fornecedor_id: '12285'
+    centro_id: '5120'
+    forma_pagamento: '1'
+  stats:
+    n: 12
+  exemplo_detalhes: JUROS CONTA GARANTIDA
+- id: R037
+  when_all:
+  - UNIMED
+  - PLANO
+  - SAUDE
+  set:
+    tipo_id: '4'
+    categoria_id: '128367'
+    fornecedor_id: '12289'
+    centro_id: '1625'
+    forma_pagamento: '2'
+  stats:
+    n: 12
+  exemplo_detalhes: UNIMED PLANO DE SAUDE
+- id: R038
+  when_all:
+  - PEDRO
+  - HENRIQUE
+  - FACULDADE
+  set:
+    tipo_id: '4'
+    categoria_id: '130424'
+    fornecedor_id: '12281'
+    centro_id: '1625'
+    forma_pagamento: '1'
+  stats:
+    n: 12
+  exemplo_detalhes: PEDRO HENRIQUE FACULDADE
+- id: R039
+  when_all:
+  - IPASGO
+  - PLANO
+  - SAUDE
+  set:
+    tipo_id: '4'
+    categoria_id: '128367'
+    fornecedor_id: '12982'
+    centro_id: '1625'
+    forma_pagamento: '1'
+  stats:
+    n: 12
+  exemplo_detalhes: IPASGO PLANO DE SAUDE
+- id: R040
+  when_all:
+  - ALUGUEL
+  - PATIO
+  - XODO
+  set:
+    tipo_id: '1'
+    categoria_id: '128330'
+    fornecedor_id: '74554'
+    centro_id: '1659'
+    forma_pagamento: '2'
+  stats:
+    n: 12
+  exemplo_detalhes: ALUGUEL PATIO XODO - GYN II
+- id: R041
+  when_all:
+  - INTERNET
+  - STG
+  set:
+    tipo_id: '1'
+    categoria_id: '128310'
+    fornecedor_id: '12291'
+    centro_id: '5709'
+    forma_pagamento: '2'
+  stats:
+    n: 12
+  exemplo_detalhes: INTERNET STG
+- id: R042
+  when_all:
+  - ALUGUEL
+  - JOAO
+  - PARC
+  set:
+    tipo_id: '1'
+    categoria_id: '128330'
+    fornecedor_id: '12277'
+    centro_id: '5709'
+    forma_pagamento: '1'
+  stats:
+    n: 12
+  exemplo_detalhes: ALUGUEL SR JOAO PARC.1 MES
+- id: R043
+  when_all:
+  - INTERNET
+  - CASA
+  - GUSTAVO
+  set:
+    tipo_id: '4'
+    categoria_id: '130420'
+    fornecedor_id: '12291'
+    centro_id: '1625'
+    forma_pagamento: '2'
+  stats:
+    n: 12
+  exemplo_detalhes: INTERNET CASA GUSTAVO
+- id: R044
+  when_all:
+  - INTERNET
+  - MOVIDA
+  set:
+    tipo_id: '1'
+    categoria_id: '128310'
+    fornecedor_id: '12291'
+    centro_id: '5709'
+    forma_pagamento: '2'
+  stats:
+    n: 12
+  exemplo_detalhes: INTERNET CD MOVIDA
+- id: R045
+  when_all:
+  - ALUGUEL
+  - JOAO
+  - PARC
+  set:
+    tipo_id: '1'
+    categoria_id: '128330'
+    fornecedor_id: '12277'
+    centro_id: '5709'
+    forma_pagamento: '1'
+  stats:
+    n: 12
+  exemplo_detalhes: ALUGUEL SR JOAO PARC.2 MES
+- id: R046
+  when_all:
+  - STG
+  - GALAO
+  - ABASTECIMENTO
+  set:
+    tipo_id: '1'
+    categoria_id: '130950'
+    fornecedor_id: '15341'
+    centro_id: '1626'
+    forma_pagamento: '1'
+  stats:
+    n: 11
+  exemplo_detalhes: STG - GALAO ABASTECIMENTO
+- id: R047
+  when_all:
+  - STG
+  - PECAS
+  - MARCELO
+  set:
+    tipo_id: '1'
+    categoria_id: '130947'
+    fornecedor_id: '14322'
+    centro_id: '1624'
+    forma_pagamento: '1'
+  stats:
+    n: 11
+  exemplo_detalhes: STG PECAS MARCELO - PIX
+- id: R048
+  when_all:
+  - ENERGIA
+  - STG
+  - OFICINA
+  set:
+    tipo_id: '1'
+    categoria_id: '128307'
+    fornecedor_id: '12283'
+    centro_id: '5709'
+    forma_pagamento: '1'
+  stats:
+    n: 11
+  exemplo_detalhes: ENERGIA STG OFICINA
+- id: R049
+  when_all:
+  - ALUGUEL
+  - CASA
+  set:
+    tipo_id: '4'
+    categoria_id: '152995'
+    fornecedor_id: '12282'
+    centro_id: '1625'
+    forma_pagamento: '1'
+  stats:
+    n: 11
+  exemplo_detalhes: ALUGUEL CASA
+- id: R050
+  when_all:
+  - ENERGIA
+  - CASA
+  - GUSTAVO
+  set:
+    tipo_id: '4'
+    categoria_id: '130422'
+    fornecedor_id: '12283'
+    centro_id: '1625'
+    forma_pagamento: '1'
+  stats:
+    n: 11
+  exemplo_detalhes: ENERGIA CASA GUSTAVO
+- id: R051
+  when_all:
+  - ALUGUEL
+  - OFICINA
+  - PARC
+  set:
+    tipo_id: '1'
+    categoria_id: '128330'
+    fornecedor_id: '12278'
+    centro_id: '5709'
+    forma_pagamento: '1'
+  stats:
+    n: 11
+  exemplo_detalhes: ALUGUEL OFICINA PARC. 1 / 1o QUINZENA
+- id: R052
+  when_all:
+  - ALUGUEL
+  - OFICINA
+  - PARC
+  set:
+    tipo_id: '1'
+    categoria_id: '128330'
+    fornecedor_id: '12278'
+    centro_id: '5709'
+    forma_pagamento: '1'
+  stats:
+    n: 11
+  exemplo_detalhes: ALUGUEL OFICINA PARC.2 / 2o QUINZENA
+- id: R053
+  when_all:
+  - ENERGIA
+  - PATIO
+  - XODO
+  set:
+    tipo_id: '1'
+    categoria_id: '128307'
+    fornecedor_id: '12283'
+    centro_id: '5709'
+    forma_pagamento: '1'
+  stats:
+    n: 11
+  exemplo_detalhes: ENERGIA PATIO XODO
+- id: R054
+  when_all:
+  - ALUGUEL
+  - OFICINA
+  - PARC
+  set:
+    tipo_id: '1'
+    categoria_id: '128330'
+    fornecedor_id: '12278'
+    centro_id: '1627'
+    forma_pagamento: '2'
+  stats:
+    n: 10
+  exemplo_detalhes: ALUGUEL OFICINA PARC 2
+- id: R055
+  when_all:
+  - WILLIAN
+  - ADIANTAMENTO
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '39485'
+    centro_id: '1657'
+    forma_pagamento: '1'
+  stats:
+    n: 10
+  exemplo_detalhes: WILLIAN ADIANTAMENTO - PIX
+- id: R056
+  when_all:
+  - ENERGIA
+  - CASA
+  set:
+    tipo_id: '4'
+    categoria_id: '130422'
+    fornecedor_id: '12283'
+    centro_id: '1625'
+    forma_pagamento: '2'
+  stats:
+    n: 10
+  exemplo_detalhes: ENERGIA CASA
+- id: R057
+  when_all:
+  - ABEL
+  - ADIANTAMENTO
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '12310'
+    centro_id: '1657'
+    forma_pagamento: '1'
+  stats:
+    n: 10
+  exemplo_detalhes: ABEL ADIANTAMENTO - PIX
+- id: R058
+  when_all:
+  - ALUGUEL
+  - OFICINA
+  set:
+    tipo_id: '1'
+    categoria_id: '128330'
+    fornecedor_id: '12278'
+    centro_id: '1627'
+    forma_pagamento: '2'
+  stats:
+    n: 10
+  exemplo_detalhes: ALUGUEL OFICINA
+- id: R059
+  when_all:
+  - STG
+  - FERRAGISTA
+  set:
+    tipo_id: '1'
+    categoria_id: '128312'
+    fornecedor_id: '12648'
+    centro_id: '1668'
+    forma_pagamento: '1'
+  stats:
+    n: 10
+  exemplo_detalhes: STG FERRAGISTA - PIX
+- id: R060
+  when_all:
+  - EMPRESTIMO
+  - NUBANK
+  set:
+    tipo_id: '4'
+    categoria_id: '152996'
+    fornecedor_id: '12280'
+    centro_id: '1625'
+    forma_pagamento: '1'
+  stats:
+    n: 10
+  exemplo_detalhes: EMPRESTIMO NUBANK
+- id: R061
+  when_all:
+  - STG
+  - PECAS
+  set:
+    tipo_id: '1'
+    categoria_id: '130946'
+    fornecedor_id: '12365'
+    centro_id: '1624'
+    forma_pagamento: '1'
+  stats:
+    n: 9
+  exemplo_detalhes: STG - GT PECAS
+- id: R062
+  when_all:
+  - IPASGO
+  set:
+    tipo_id: '4'
+    categoria_id: '130335'
+    fornecedor_id: '12982'
+    centro_id: '1625'
+    forma_pagamento: '1'
+  stats:
+    n: 9
+  exemplo_detalhes: IPASGO
+- id: R063
+  when_all:
+  - STG
+  - 1KG
+  - CAFE
+  set:
+    tipo_id: '1'
+    categoria_id: '128341'
+    fornecedor_id: '12980'
+    centro_id: '1668'
+    forma_pagamento: '1'
+  stats:
+    n: 9
+  exemplo_detalhes: STG 1KG CAFE - PIX
+- id: R064
+  when_all:
+  - FACULDADE
+  - PEDRO
+  - HENRIQUE
+  set:
+    tipo_id: '4'
+    categoria_id: '130424'
+    fornecedor_id: '12281'
+    centro_id: '1625'
+    forma_pagamento: '1'
+  stats:
+    n: 9
+  exemplo_detalhes: FACULDADE PEDRO HENRIQUE
+- id: R065
+  when_all:
+  - MENSALIDADE
+  - DATA7
+  set:
+    tipo_id: '1'
+    categoria_id: '128321'
+    fornecedor_id: '16675'
+    centro_id: '1627'
+    forma_pagamento: '2'
+  stats:
+    n: 9
+  exemplo_detalhes: MENSALIDADE DATA7
+- id: R066
+  when_all:
+  - WERLEY
+  - ADIANTAMENTO
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '12298'
+    centro_id: '1655'
+    forma_pagamento: '1'
+  stats:
+    n: 8
+  exemplo_detalhes: WERLEY ADIANTAMENTO
+- id: R067
+  when_all:
+  - TELEFONE
+  - EMPRESARIAL
+  set:
+    tipo_id: '1'
+    categoria_id: '128309'
+    fornecedor_id: '12290'
+    centro_id: '1627'
+    forma_pagamento: '2'
+  stats:
+    n: 8
+  exemplo_detalhes: TELEFONE EMPRESARIAL
+- id: R068
+  when_all:
+  - COMB
+  - FELIPE
+  set:
+    tipo_id: '4'
+    categoria_id: '128368'
+    fornecedor_id: '12273'
+    centro_id: '1627'
+    forma_pagamento: '1'
+  stats:
+    n: 8
+  exemplo_detalhes: COMB FELIPE
+- id: R069
+  when_all:
+  - ACORDO
+  - TRABALHISTA
+  - PHABLO
+  set:
+    tipo_id: '4'
+    categoria_id: '130425'
+    fornecedor_id: '20082'
+    centro_id: '1627'
+    forma_pagamento: '1'
+  stats:
+    n: 8
+  exemplo_detalhes: 'ACORDO TRABALHISTA PHABLO POLIDOR PARC 1/8 CHAVE: 036.273.951-07'
+- id: R070
+  when_all:
+  - STG
+  - MERCADO
+  - LIVRE
+  set:
+    tipo_id: '1'
+    categoria_id: '130947'
+    fornecedor_id: '12367'
+    centro_id: '1624'
+    forma_pagamento: '1'
+  stats:
+    n: 8
+  exemplo_detalhes: STG - MERCADO LIVRE PECAS
+- id: R071
+  when_all:
+  - ADV
+  - ACORDO
+  - PABLO
+  set:
+    tipo_id: '4'
+    categoria_id: '130425'
+    fornecedor_id: '20082'
+    centro_id: '1627'
+    forma_pagamento: '1'
+  stats:
+    n: 8
+  exemplo_detalhes: 'ADV ACORDO PABLO - PARC 1/8 CHAVE: 036.273.951-07'
+- id: R072
+  when_all:
+  - EDIVANDRO
+  - ADIANTAMENTO
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '12308'
+    centro_id: '1657'
+    forma_pagamento: '1'
+  stats:
+    n: 8
+  exemplo_detalhes: EDIVANDRO ADIANTAMENTO - PIX
+- id: R073
+  when_all:
+  - STG
+  - ABASTECIMENTO
+  - CARROS
+  set:
+    tipo_id: '1'
+    categoria_id: '130950'
+    fornecedor_id: '15341'
+    centro_id: '1626'
+    forma_pagamento: '1'
+  stats:
+    n: 8
+  exemplo_detalhes: STG ABASTECIMENTO CARROS - PIX
+- id: R074
+  when_all:
+  - BREDE
+  - ADIANTAMENTO
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '12312'
+    centro_id: '1657'
+    forma_pagamento: '1'
+  stats:
+    n: 8
+  exemplo_detalhes: BREDE ADIANTAMENTO
+- id: R075
+  when_all:
+  - GLOBAL
+  - TINTAS
+  - ANTIGO
+  set:
+    tipo_id: '1'
+    categoria_id: '131127'
+    fornecedor_id: '13667'
+    centro_id: '1657'
+    forma_pagamento: '1'
+  stats:
+    n: 8
+  exemplo_detalhes: GLOBAL TINTAS ANTIGO - PIX
+- id: R076
+  when_all:
+  - IOF
+  set:
+    tipo_id: '1'
+    categoria_id: '128346'
+    fornecedor_id: '12285'
+    centro_id: '5120'
+    forma_pagamento: '1'
+  stats:
+    n: 8
+  exemplo_detalhes: DEBITO IOF
+- id: R077
+  when_all:
+  - INTERNET
+  - CASA
+  set:
+    tipo_id: '4'
+    categoria_id: '130420'
+    fornecedor_id: '12291'
+    centro_id: '1625'
+    forma_pagamento: '2'
+  stats:
+    n: 8
+  exemplo_detalhes: INTERNET CASA
+- id: R078
+  when_all:
+  - PISCINEIRO
+  - CASA
+  set:
+    tipo_id: '4'
+    categoria_id: '130423'
+    fornecedor_id: '12293'
+    centro_id: '1625'
+    forma_pagamento: '1'
+  stats:
+    n: 8
+  exemplo_detalhes: PISCINEIRO CASA
+- id: R079
+  when_all:
+  - ALUGUEL
+  - SERVIDOR
+  - EMPRESA
+  set:
+    tipo_id: '1'
+    categoria_id: '128321'
+    fornecedor_id: '17110'
+    centro_id: '1627'
+    forma_pagamento: '1'
+  stats:
+    n: 8
+  exemplo_detalhes: ALUGUEL SERVIDOR EMPRESA
+- id: R080
+  when_all:
+  - GLOBAL
+  - ACERTO
+  - ANTIGO
+  set:
+    tipo_id: '1'
+    categoria_id: '131127'
+    fornecedor_id: '13667'
+    centro_id: '1657'
+    forma_pagamento: '1'
+  stats:
+    n: 7
+  exemplo_detalhes: GLOBAL ACERTO ANTIGO - PIX
+- id: R081
+  when_all:
+  - JHONATAN
+  - PINTOR
+  - ADIANTAMENTO
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '14588'
+    centro_id: '1657'
+    forma_pagamento: '1'
+  stats:
+    n: 7
+  exemplo_detalhes: JHONATAN PINTOR ADIANTAMENTO
+- id: R082
+  when_all:
+  - DATA7
+  - IMPLANTACAO
+  set:
+    tipo_id: '1'
+    categoria_id: '128321'
+    fornecedor_id: '16675'
+    centro_id: '1627'
+    forma_pagamento: '2'
+  stats:
+    n: 7
+  exemplo_detalhes: DATA7 IMPLANTACAO
+- id: R083
+  when_all:
+  - PACOTE
+  - SERVICOS
+  set:
+    tipo_id: '1'
+    categoria_id: '128345'
+    fornecedor_id: '12285'
+    centro_id: '5120'
+    forma_pagamento: '1'
+  stats:
+    n: 7
+  exemplo_detalhes: DEBITO PACOTE DE SERVICOS
+- id: R084
+  when_all:
+  - ABEL
+  - ADIANTAMENTO
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '12310'
+    centro_id: '1657'
+    forma_pagamento: '1'
+  stats:
+    n: 7
+  exemplo_detalhes: ABEL ADIANTAMENTO
+- id: R085
+  when_all:
+  - SISTEMA
+  - OPERACIONAL
+  set:
+    tipo_id: '1'
+    categoria_id: '128321'
+    fornecedor_id: '12279'
+    centro_id: '1627'
+    forma_pagamento: '2'
+  stats:
+    n: 7
+  exemplo_detalhes: SISTEMA OPERACIONAL
+- id: R086
+  when_all:
+  - CARTAO
+  - PECAS
+  set:
+    tipo_id: '1'
+    categoria_id: '130946'
+    fornecedor_id: '15105'
+    centro_id: '1624'
+    forma_pagamento: '1'
+  stats:
+    n: 7
+  exemplo_detalhes: PAGTO CARTAO PECAS
+- id: R087
+  when_all:
+  - PECAS
+  set:
+    tipo_id: '1'
+    categoria_id: '130947'
+    fornecedor_id: '70927'
+    centro_id: '1624'
+    forma_pagamento: '1'
+  stats:
+    n: 7
+  exemplo_detalhes: CD PECAS GK - PIX
+- id: R088
+  when_all:
+  - STG
+  - PECAS
+  set:
+    tipo_id: '1'
+    categoria_id: '130946'
+    fornecedor_id: '12365'
+    centro_id: '1624'
+    forma_pagamento: '1'
+  stats:
+    n: 7
+  exemplo_detalhes: STG PECAS GT - PIX
+- id: R089
+  when_all:
+  - STG
+  - BELCAR
+  - PECAS
+  set:
+    tipo_id: '1'
+    categoria_id: '130947'
+    fornecedor_id: '12374'
+    centro_id: '1624'
+    forma_pagamento: '1'
+  stats:
+    n: 7
+  exemplo_detalhes: STG BELCAR PECAS - PIX
+- id: R090
+  when_all:
+  - ABASTECIMENTO
+  - CARROS
+  set:
+    tipo_id: '1'
+    categoria_id: '130950'
+    fornecedor_id: '15338'
+    centro_id: '1626'
+    forma_pagamento: '1'
+  stats:
+    n: 7
+  exemplo_detalhes: CD - ABASTECIMENTO CARROS
+- id: R091
+  when_all:
+  - PACOTE
+  - SERVICOS
+  set:
+    tipo_id: '1'
+    categoria_id: '128345'
+    fornecedor_id: '12285'
+    centro_id: '5120'
+    forma_pagamento: '1'
+  stats:
+    n: 6
+  exemplo_detalhes: DEBITO PACOTE SERVICOS - 129
+- id: R092
+  when_all:
+  - WALAS
+  - ADIANTAMENTO
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '62382'
+    centro_id: '1657'
+    forma_pagamento: '1'
+  stats:
+    n: 6
+  exemplo_detalhes: WALAS ADIANTAMENTO - PIX
+- id: R093
+  when_all:
+  - GLOBAL
+  - TINTAS
+  - ACERTO
+  set:
+    tipo_id: '1'
+    categoria_id: '131127'
+    fornecedor_id: '13667'
+    centro_id: '1657'
+    forma_pagamento: '1'
+  stats:
+    n: 6
+  exemplo_detalhes: GLOBAL TINTAS ACERTO ANTIGO - PIX
+- id: R094
+  when_all:
+  - FELIPE
+  - MECANICO
+  - ADIANTAMENTO
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '12322'
+    centro_id: '1655'
+    forma_pagamento: '1'
+  stats:
+    n: 6
+  exemplo_detalhes: FELIPE MECANICO ADIANTAMENTO
+- id: R095
+  when_all:
+  - UNIMED
+  set:
+    tipo_id: '4'
+    categoria_id: '130335'
+    fornecedor_id: '12289'
+    centro_id: '1625'
+    forma_pagamento: '2'
+  stats:
+    n: 6
+  exemplo_detalhes: UNIMED
+- id: R096
+  when_all:
+  - STG
+  - UBER
+  - LOJA
+  set:
+    tipo_id: '1'
+    categoria_id: '259553'
+    fornecedor_id: '12376'
+    centro_id: '1668'
+    forma_pagamento: '1'
+  stats:
+    n: 6
+  exemplo_detalhes: STG UBER LOJA - PIX
+- id: R097
+  when_all:
+  - ALZIRA
+  - SOGRA
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '21548'
+    centro_id: '1625'
+    forma_pagamento: '1'
+  stats:
+    n: 6
+  exemplo_detalhes: PAGTO ALZIRA SOGRA
+- id: R098
+  when_all:
+  - CONSERTO
+  set:
+    tipo_id: '1'
+    categoria_id: '128334'
+    fornecedor_id: '12384'
+    centro_id: '1666'
+    forma_pagamento: '1'
+  stats:
+    n: 6
+  exemplo_detalhes: CD CONSERTO DE BANCO - PIX
+- id: R099
+  when_all:
+  - MOISES
+  - ADIANTAMENTO
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '12297'
+    centro_id: '1657'
+    forma_pagamento: '1'
+  stats:
+    n: 6
+  exemplo_detalhes: MOISES ADIANTAMENTO
+- id: R100
+  when_all:
+  - ENERGIA
+  - OFICINA
+  set:
+    tipo_id: '1'
+    categoria_id: '128307'
+    fornecedor_id: '12283'
+    centro_id: '1627'
+    forma_pagamento: '1'
+  stats:
+    n: 5
+  exemplo_detalhes: ENERGIA OFICINA
+- id: R101
+  when_all:
+  - ACORDO
+  - TRABAL
+  - MATHEUS
+  set:
+    tipo_id: '4'
+    categoria_id: '130425'
+    fornecedor_id: '20082'
+    centro_id: '1690'
+    forma_pagamento: '1'
+  stats:
+    n: 5
+  exemplo_detalhes: ACORDO TRABAL MATHEUS HENRIQUE PARC 1/5
+- id: R102
+  when_all:
+  - CARTAO
+  - PECAS
+  set:
+    tipo_id: '1'
+    categoria_id: '130946'
+    fornecedor_id: '15105'
+    centro_id: '1624'
+    forma_pagamento: '1'
+  stats:
+    n: 5
+  exemplo_detalhes: PAGTO CARTAO COMPRA DE PECAS
+- id: R103
+  when_all:
+  - THINNER
+  - LIMPEZA
+  set:
+    tipo_id: '1'
+    categoria_id: '131127'
+    fornecedor_id: '13168'
+    centro_id: '1657'
+    forma_pagamento: '1'
+  stats:
+    n: 5
+  exemplo_detalhes: THINNER LIMPEZA
+- id: R104
+  when_all:
+  - ANDRE
+  - POLIDOR
+  - ADIANTAMENTO
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '14406'
+    centro_id: '1657'
+    forma_pagamento: '1'
+  stats:
+    n: 5
+  exemplo_detalhes: ANDRE POLIDOR ADIANTAMENTO - PIX
+- id: R105
+  when_all:
+  - TAXA
+  - ANTECIPACAO
+  - FOCO
+  set:
+    tipo_id: '1'
+    categoria_id: '135168'
+    fornecedor_id: '13144'
+    centro_id: '1627'
+    forma_pagamento: '1'
+  stats:
+    n: 5
+  exemplo_detalhes: TAXA ANTECIPACAO FOCO
+- id: R106
+  when_all:
+  - ESCOLA
+  - MARIA
+  - HELENA
+  set:
+    tipo_id: '4'
+    categoria_id: '130424'
+    fornecedor_id: '12294'
+    centro_id: '1625'
+    forma_pagamento: '1'
+  stats:
+    n: 5
+  exemplo_detalhes: ESCOLA MARIA HELENA
+- id: R107
+  when_all:
+  - DEB
+  - CONV
+  - DEMAIS
+  set:
+    tipo_id: '1'
+    categoria_id: '128345'
+    fornecedor_id: '12285'
+    centro_id: '5120'
+    forma_pagamento: '1'
+  stats:
+    n: 5
+  exemplo_detalhes: DEB.CONV.DEMAIS EMPRESAS - MASTERCARD
+- id: R108
+  when_all:
+  - INTERNET
+  - CLARO
+  set:
+    tipo_id: '1'
+    categoria_id: '128310'
+    fornecedor_id: '12290'
+    centro_id: '1627'
+    forma_pagamento: '2'
+  stats:
+    n: 5
+  exemplo_detalhes: INTERNET CLARO
+- id: R109
+  when_all:
+  - INICIAL
+  set:
+    tipo_id: '1'
+    categoria_id: '128330'
+    fornecedor_id: '12277'
+    centro_id: '1659'
+    forma_pagamento: '1'
+  stats:
+    n: 5
+  exemplo_detalhes: PARCELA INICIAL
+- id: R110
+  when_all:
+  - MARCO
+  - TULIO
+  - ADIANTAMENTO
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '12314'
+    centro_id: '1657'
+    forma_pagamento: '1'
+  stats:
+    n: 5
+  exemplo_detalhes: MARCO TULIO ADIANTAMENTO
+- id: R111
+  when_all:
+  - JET
+  - SKI
+  - SOCIEDADE
+  set:
+    tipo_id: '4'
+    categoria_id: '128351'
+    fornecedor_id: '12385'
+    centro_id: '1625'
+    forma_pagamento: '1'
+  stats:
+    n: 5
+  exemplo_detalhes: JET SKI SOCIEDADE THIAGUINHO - PARC /6
+- id: R112
+  when_all:
+  - ABASTECIMENTO
+  - CARRO
+  set:
+    tipo_id: '1'
+    categoria_id: '130950'
+    fornecedor_id: '15338'
+    centro_id: '1626'
+    forma_pagamento: '1'
+  stats:
+    n: 5
+  exemplo_detalhes: CD ABASTECIMENTO CARRO
+- id: R113
+  when_all:
+  - RETIRADA
+  - SOCIOS
+  set:
+    tipo_id: '4'
+    categoria_id: '128351'
+    fornecedor_id: '16289'
+    centro_id: '1625'
+    forma_pagamento: '1'
+  stats:
+    n: 5
+  exemplo_detalhes: RETIRADA SOCIOS
+- id: R114
+  when_all:
+  - PECAS
+  - FREELANDER
+  set:
+    tipo_id: '4'
+    categoria_id: '152997'
+    fornecedor_id: '16289'
+    centro_id: '1625'
+    forma_pagamento: '1'
+  stats:
+    n: 4
+  exemplo_detalhes: PECAS FREELANDER - PIX
+- id: R115
+  when_all:
+  - PRO
+  - LABORE
+  - SEM
+  set:
+    tipo_id: '4'
+    categoria_id: '128351'
+    fornecedor_id: '16289'
+    centro_id: '1625'
+    forma_pagamento: '1'
+  stats:
+    n: 4
+  exemplo_detalhes: PRO LABORE - SEM INFORMACAO DE GASTOS
+- id: R116
+  when_all:
+  - STG
+  - BATERIAS
+  set:
+    tipo_id: '1'
+    categoria_id: '130953'
+    fornecedor_id: '12380'
+    centro_id: '1624'
+    forma_pagamento: '1'
+  stats:
+    n: 4
+  exemplo_detalhes: STG 2 BATERIAS - PIX
+- id: R117
+  when_all:
+  - STG
+  - CAFE
+  set:
+    tipo_id: '1'
+    categoria_id: '128341'
+    fornecedor_id: '12980'
+    centro_id: '1668'
+    forma_pagamento: '1'
+  stats:
+    n: 4
+  exemplo_detalhes: STG 1 KG CAFE - PIX
+- id: R118
+  when_all:
+  - STG
+  - PECAS
+  - MERCADO
+  set:
+    tipo_id: '1'
+    categoria_id: '130947'
+    fornecedor_id: '12367'
+    centro_id: '1624'
+    forma_pagamento: '1'
+  stats:
+    n: 4
+  exemplo_detalhes: STG - PECAS MERCADO LIVRE
+- id: R119
+  when_all:
+  - MULTA
+  - INFRACAO
+  - MOVIDA
+  set:
+    tipo_id: '1'
+    categoria_id: '128343'
+    fornecedor_id: '15338'
+    centro_id: '1668'
+    forma_pagamento: '2'
+  stats:
+    n: 4
+  exemplo_detalhes: MULTA INFRACAO MOVIDA RNQ6F83 - ISAIAS
+- id: R120
+  when_all:
+  - ROBSON
+  - ADIANTAMENTO
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '12311'
+    centro_id: '1657'
+    forma_pagamento: '1'
+  stats:
+    n: 4
+  exemplo_detalhes: ROBSON ADIANTAMENTO
+- id: R121
+  when_all:
+  - PARCELA 2
+  set:
+    tipo_id: '1'
+    categoria_id: '128330'
+    fornecedor_id: '12277'
+    centro_id: '1659'
+    forma_pagamento: '1'
+  stats:
+    n: 4
+  exemplo_detalhes: PARCELA 2
+- id: R122
+  when_all:
+  - MOISES
+  - ADIANTAMENTO
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '12297'
+    centro_id: '1657'
+    forma_pagamento: '1'
+  stats:
+    n: 4
+  exemplo_detalhes: MOISES ADIANTAMENTO - PIX
+- id: R123
+  when_all:
+  - PECAS
+  - MERCADO
+  - LIVRE
+  set:
+    tipo_id: '1'
+    categoria_id: '130947'
+    fornecedor_id: '12367'
+    centro_id: '1624'
+    forma_pagamento: '1'
+  stats:
+    n: 4
+  exemplo_detalhes: PECAS MERCADO LIVRE STG
+- id: R124
+  when_all:
+  - WILLIAN
+  - EMPAPELADOR
+  - ADIANTAMENTO
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '39485'
+    centro_id: '1657'
+    forma_pagamento: '1'
+  stats:
+    n: 4
+  exemplo_detalhes: WILLIAN EMPAPELADOR ADIANTAMENTO - PIX
+- id: R125
+  when_all:
+  - PEDRO
+  - FELIPE
+  - ADIANTAMENTO
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '50760'
+    centro_id: '1657'
+    forma_pagamento: '1'
+  stats:
+    n: 4
+  exemplo_detalhes: PEDRO FELIPE ADIANTAMENTO - PIX
+- id: R126
+  when_all:
+  - XODO
+  - INTERNET
+  - FIBRA
+  - PURA
+  set:
+    tipo_id: '1'
+    categoria_id: '128310'
+    fornecedor_id: '32314'
+    centro_id: '5709'
+    forma_pagamento: '2'
+  stats:
+    n: 4
+  exemplo_detalhes: XODO - INTERNET FATURA
+- id: R127
+  when_all:
+  - FINANC
+  - AUDI
+  set:
+    tipo_id: '4'
+    categoria_id: '152999'
+    fornecedor_id: '12285'
+    centro_id: '1625'
+    forma_pagamento: '1'
+  stats:
+    n: 4
+  exemplo_detalhes: FINANC AUDI
+- id: R128
+  when_all:
+  - ENERGIA
+  - FAZENDA
+  set:
+    tipo_id: '4'
+    categoria_id: '130954'
+    fornecedor_id: '12283'
+    centro_id: '1625'
+    forma_pagamento: '1'
+  stats:
+    n: 4
+  exemplo_detalhes: ENERGIA FAZENDA
+- id: R129
+  when_all:
+  - CONSULTORIA
+  - JURIDICA
+  - PARC
+  set:
+    tipo_id: '1'
+    categoria_id: '240290'
+    fornecedor_id: '12647'
+    centro_id: '1690'
+    forma_pagamento: '1'
+  stats:
+    n: 4
+  exemplo_detalhes: CONSULTORIA JURIDICA PARC 2 MES
+- id: R130
+  when_all:
+  - DANTAS
+  - ADIANTAMENTO
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '69781'
+    centro_id: '1657'
+    forma_pagamento: '1'
+  stats:
+    n: 4
+  exemplo_detalhes: DANTAS ADIANTAMENTO - PIX
+- id: R131
+  when_all:
+  - ANTONIO
+  - ADIANTAMENTO
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '12313'
+    centro_id: '1657'
+    forma_pagamento: '1'
+  stats:
+    n: 4
+  exemplo_detalhes: ANTONIO ADIANTAMENTO
+- id: R132
+  when_all:
+  - PECAS
+  - CARTAO
+  set:
+    tipo_id: '1'
+    categoria_id: '130947'
+    fornecedor_id: '15105'
+    centro_id: '1624'
+    forma_pagamento: '1'
+  stats:
+    n: 4
+  exemplo_detalhes: COMPRA DE PECAS CARTAO
+- id: R133
+  when_all:
+  - PRODUTO
+  - LAVA
+  - JATO
+  set:
+    tipo_id: '1'
+    categoria_id: '130951'
+    fornecedor_id: '12298'
+    centro_id: '1667'
+    forma_pagamento: '1'
+  stats:
+    n: 4
+  exemplo_detalhes: CD PRODUTO LAVA JATO - PIX
+- id: R134
+  when_all:
+  - PECAS
+  - MICROLATAS
+  set:
+    tipo_id: '1'
+    categoria_id: '130947'
+    fornecedor_id: '12366'
+    centro_id: '1624'
+    forma_pagamento: '1'
+  stats:
+    n: 4
+  exemplo_detalhes: CD PECAS MICROLATAS - PIX
+- id: R135
+  when_all:
+  - MATERIAL
+  - LAVA
+  - JATO
+  set:
+    tipo_id: '1'
+    categoria_id: '130951'
+    fornecedor_id: '14320'
+    centro_id: '1667'
+    forma_pagamento: '1'
+  stats:
+    n: 4
+  exemplo_detalhes: CD MATERIAL LAVA JATO - PIX
+- id: R136
+  when_all:
+  - CONTABILIDADE
+  - PARC
+  - MES
+  set:
+    tipo_id: '1'
+    categoria_id: '128335'
+    fornecedor_id: '12647'
+    centro_id: '1690'
+    forma_pagamento: '2'
+  stats:
+    n: 4
+  exemplo_detalhes: CONTABILIDADE 1 PARC DO MES
+- id: R137
+  when_all:
+  - CONTABILIDADE
+  - PARC
+  - MES
+  set:
+    tipo_id: '1'
+    categoria_id: '128335'
+    fornecedor_id: '12647'
+    centro_id: '1690'
+    forma_pagamento: '2'
+  stats:
+    n: 4
+  exemplo_detalhes: CONTABILIDADE - 2 PARC DO MES
+- id: R138
+  when_all:
+  - BATERIAS
+  set:
+    tipo_id: '1'
+    categoria_id: '130953'
+    fornecedor_id: '12380'
+    centro_id: '1624'
+    forma_pagamento: '1'
+  stats:
+    n: 4
+  exemplo_detalhes: CD 2 BATERIAS - PIX
+- id: R139
+  when_all:
+  - EQUIPAMENTOS
+  - REGINALDO
+  - ENT
+  set:
+    tipo_id: '1'
+    categoria_id: '156162'
+    fornecedor_id: '14309'
+    centro_id: '1667'
+    forma_pagamento: '1'
+  stats:
+    n: 4
+  exemplo_detalhes: EQUIPAMENTOS REGINALDO ENT + 3 2 TORNADORA 1 ASPIRADOR DE PO OLEOS
+    COMPRESSOR
+- id: R140
+  when_all:
+  - CONSERTO
+  - BANCOS
+  set:
+    tipo_id: '1'
+    categoria_id: '128334'
+    fornecedor_id: '12384'
+    centro_id: '1666'
+    forma_pagamento: '1'
+  stats:
+    n: 3
+  exemplo_detalhes: CD - CONSERTO DE BANCOS
+- id: R141
+  when_all:
+  - STG
+  - JAICAR
+  - PECAS
+  set:
+    tipo_id: '1'
+    categoria_id: '130946'
+    fornecedor_id: '18033'
+    centro_id: '1624'
+    forma_pagamento: '1'
+  stats:
+    n: 3
+  exemplo_detalhes: STG - JAICAR PECAS
+- id: R142
+  when_all:
+  - STG
+  - FERRAGISTA
+  set:
+    tipo_id: '1'
+    categoria_id: '128312'
+    fornecedor_id: '12648'
+    centro_id: '1668'
+    forma_pagamento: '1'
+  stats:
+    n: 3
+  exemplo_detalhes: STG - FERRAGISTA
+- id: R143
+  when_all:
+  - THIAGO
+  - ADIANTAMENTO
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '19368'
+    centro_id: '1627'
+    forma_pagamento: '1'
+  stats:
+    n: 3
+  exemplo_detalhes: THIAGO ADIANTAMENTO - PIX
+- id: R144
+  when_all:
+  - STG
+  - PECAS
+  set:
+    tipo_id: '1'
+    categoria_id: '130946'
+    fornecedor_id: '12365'
+    centro_id: '1624'
+    forma_pagamento: '1'
+  stats:
+    n: 3
+  exemplo_detalhes: STG - PECAS GT
+- id: R145
+  when_all:
+  - COMPRAS
+  - STG
+  - MERCADO
+  set:
+    tipo_id: '1'
+    categoria_id: '130947'
+    fornecedor_id: '12367'
+    centro_id: '1625'
+    forma_pagamento: '1'
+  stats:
+    n: 3
+  exemplo_detalhes: COMPRAS STG - MERCADO LIVRE
+- id: R146
+  when_all:
+  - STG
+  - BATERIA
+  set:
+    tipo_id: '1'
+    categoria_id: '130953'
+    fornecedor_id: '12380'
+    centro_id: '1624'
+    forma_pagamento: '1'
+  stats:
+    n: 3
+  exemplo_detalhes: STG - 1 BATERIA
+- id: R147
+  when_all:
+  - TAXA
+  - ANTECIPACAO
+  - UNIDAS
+  set:
+    tipo_id: '1'
+    categoria_id: '135168'
+    fornecedor_id: '14221'
+    centro_id: '4446'
+    forma_pagamento: '1'
+  stats:
+    n: 3
+  exemplo_detalhes: TAXA ANTECIPACAO UNIDAS
+- id: R148
+  when_all:
+  - SALMO
+  - ADIANTAMENTO
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '88089'
+    centro_id: '1657'
+    forma_pagamento: '1'
+  stats:
+    n: 3
+  exemplo_detalhes: SALMO ADIANTAMENTO - PIX
+- id: R149
+  when_all:
+  - ANTONIO
+  - ADIANTAMENTO
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '12313'
+    centro_id: '1657'
+    forma_pagamento: '1'
+  stats:
+    n: 3
+  exemplo_detalhes: ANTONIO ADIANTAMENTO - PIX
+- id: R150
+  when_all:
+  - ROBSON
+  - ADIANTAMENTO
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '12311'
+    centro_id: '1657'
+    forma_pagamento: '1'
+  stats:
+    n: 3
+  exemplo_detalhes: ROBSON ADIANTAMENTO - PIX
+- id: R151
+  when_all:
+  - BOBINAS
+  - PAPEL
+  set:
+    tipo_id: '1'
+    categoria_id: '131127'
+    fornecedor_id: '14019'
+    centro_id: '1657'
+    forma_pagamento: '1'
+  stats:
+    n: 3
+  exemplo_detalhes: CD BOBINAS PAPEL - PIX
+- id: R152
+  when_all:
+  - SUPERMERCADO
+  set:
+    tipo_id: '4'
+    categoria_id: '152998'
+    fornecedor_id: '16289'
+    centro_id: '1625'
+    forma_pagamento: '1'
+  stats:
+    n: 3
+  exemplo_detalhes: SUPERMERCADO
+- id: R153
+  when_all:
+  - BATERIAS
+  set:
+    tipo_id: '1'
+    categoria_id: '130953'
+    fornecedor_id: '12380'
+    centro_id: '1624'
+    forma_pagamento: '1'
+  stats:
+    n: 3
+  exemplo_detalhes: CD 4 BATERIAS - PIX
+- id: R154
+  when_all:
+  - BOMBAS
+  set:
+    tipo_id: '4'
+    categoria_id: '128351'
+    fornecedor_id: '16289'
+    centro_id: '1625'
+    forma_pagamento: '1'
+  stats:
+    n: 3
+  exemplo_detalhes: BOMBAS - PIX
+- id: R155
+  when_all:
+  - CONSERTO
+  - BANCOS
+  set:
+    tipo_id: '1'
+    categoria_id: '128334'
+    fornecedor_id: '12384'
+    centro_id: '1666'
+    forma_pagamento: '1'
+  stats:
+    n: 3
+  exemplo_detalhes: CD CONSERTO DE BANCOS - PIX
+- id: R156
+  when_all:
+  - '573'
+  - '521'
+  - '0001'
+  set:
+    tipo_id: '1'
+    categoria_id: '130947'
+    fornecedor_id: '12367'
+    centro_id: '1624'
+    forma_pagamento: '1'
+  stats:
+    n: 3
+  exemplo_detalhes: PIX EMITIDO OUTRA IF - PAGAMENTO PIX 10.573.521 0001-91 - PIX
+- id: R157
+  when_all:
+  - STG
+  - PECAS
+  set:
+    tipo_id: '1'
+    categoria_id: '130946'
+    fornecedor_id: '12365'
+    centro_id: '1625'
+    forma_pagamento: '1'
+  stats:
+    n: 3
+  exemplo_detalhes: PIX EMITIDO OUTRA IF - PAGAMENTO PIX 17.188.196 0001-92 STG GT
+    PECAS - PIX
+- id: R158
+  when_all:
+  - MICROLATAS
+  set:
+    tipo_id: '1'
+    categoria_id: '130947'
+    fornecedor_id: '12366'
+    centro_id: '1624'
+    forma_pagamento: '1'
+  stats:
+    n: 3
+  exemplo_detalhes: PIX EMITIDO OUTRA IF - PAGAMENTO PIX 37.650.215 0001-68 CD MICROLATAS
+    - PIX
+- id: R159
+  when_all:
+  - PRO
+  - LABORE
+  - PECAS
+  set:
+    tipo_id: '4'
+    categoria_id: '152997'
+    fornecedor_id: '12367'
+    centro_id: '1625'
+    forma_pagamento: '1'
+  stats:
+    n: 3
+  exemplo_detalhes: PRO LABORE - PECAS AUDI
+- id: R160
+  when_all:
+  - BREDE
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '12312'
+    centro_id: '1657'
+    forma_pagamento: '1'
+  stats:
+    n: 3
+  exemplo_detalhes: BREDE 20/10 A 24/10 - PIX
+- id: R161
+  when_all:
+  - STG
+  - MERCADO
+  - LIVRE
+  set:
+    tipo_id: '1'
+    categoria_id: '130947'
+    fornecedor_id: '12367'
+    centro_id: '1624'
+    forma_pagamento: '1'
+  stats:
+    n: 3
+  exemplo_detalhes: STG - MERCADO LIVRE
+- id: R162
+  when_all:
+  - MENSALIDADE
+  - SCANNER
+  set:
+    tipo_id: '1'
+    categoria_id: '128321'
+    fornecedor_id: '13666'
+    centro_id: '1655'
+    forma_pagamento: '1'
+  stats:
+    n: 3
+  exemplo_detalhes: MENSALIDADE SCANNER - PIX
+- id: R163
+  when_all:
+  - THINNER
+  - LIMPEZA
+  - 1DE3
+  set:
+    tipo_id: '1'
+    categoria_id: '131127'
+    fornecedor_id: '13168'
+    centro_id: '1657'
+    forma_pagamento: '1'
+  stats:
+    n: 3
+  exemplo_detalhes: THINNER LIMPEZA 1DE3
+- id: R164
+  when_all:
+  - VIAGEM
+  set:
+    tipo_id: '4'
+    categoria_id: '128351'
+    fornecedor_id: '16289'
+    centro_id: '1625'
+    forma_pagamento: '1'
+  stats:
+    n: 3
+  exemplo_detalhes: VIAGEM
+- id: R165
+  when_all:
+  - ENEAS
+  - SEMANA
+  set:
+    tipo_id: '1'
+    categoria_id: '128335'
+    fornecedor_id: '12647'
+    centro_id: '1627'
+    forma_pagamento: '1'
+  stats:
+    n: 3
+  exemplo_detalhes: ENEAS 1 SEMANA
+- id: R166
+  when_all:
+  - ENTRE
+  - CONTAS
+  - ABERTURA
+  set:
+    tipo_id: '4'
+    categoria_id: '128351'
+    fornecedor_id: '16289'
+    centro_id: '1625'
+    forma_pagamento: '1'
+  stats:
+    n: 3
+  exemplo_detalhes: TRANSF. ENTRE CONTAS ABERTURA SANTANDER GUSTAVO
+- id: R167
+  when_all:
+  - EMPREST
+  - NUBANK
+  set:
+    tipo_id: '1'
+    categoria_id: '128347'
+    fornecedor_id: '12280'
+    centro_id: '1625'
+    forma_pagamento: '1'
+  stats:
+    n: 3
+  exemplo_detalhes: EMPREST NUBANK
+- id: R168
+  when_all:
+  - DEB
+  - IOF
+  set:
+    tipo_id: '1'
+    categoria_id: '128346'
+    fornecedor_id: '12285'
+    centro_id: '5120'
+    forma_pagamento: '1'
+  stats:
+    n: 3
+  exemplo_detalhes: DEB IOF
+- id: R169
+  when_all:
+  - ALIMENTACAO
+  set:
+    tipo_id: '4'
+    categoria_id: '152998'
+    fornecedor_id: '16289'
+    centro_id: '1625'
+    forma_pagamento: '1'
+  stats:
+    n: 3
+  exemplo_detalhes: ALIMENTACAO
+- id: R170
+  when_all:
+  - FELIPE
+  - MECANICO
+  - WERLEY
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '12322'
+    centro_id: '1655'
+    forma_pagamento: '1'
+  stats:
+    n: 3
+  exemplo_detalhes: FELIPE MECANICO PAGTO WERLEY - PIX
+- id: R171
+  when_all:
+  - ABEL
+  - DIFERENCA
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '12310'
+    centro_id: '1657'
+    forma_pagamento: '1'
+  stats:
+    n: 3
+  exemplo_detalhes: ABEL DIFERENCA - PIX
+- id: R172
+  when_all:
+  - MARIA
+  - AMELIA
+  - REMEDIO
+  set:
+    tipo_id: '4'
+    categoria_id: '138688'
+    fornecedor_id: '13145'
+    centro_id: '1625'
+    forma_pagamento: '1'
+  stats:
+    n: 3
+  exemplo_detalhes: MARIA AMELIA REMEDIO - PIX
+- id: R173
+  when_all:
+  - RECARGA
+  - PRE
+  - PAGA
+  set:
+    tipo_id: '1'
+    categoria_id: '128309'
+    fornecedor_id: '12290'
+    centro_id: '5709'
+    forma_pagamento: '1'
+  stats:
+    n: 3
+  exemplo_detalhes: DEBITO RECARGA PRE-PAGA - RECARGA
+- id: R174
+  when_all:
+  - MENSALIDADE
+  - SCANNER
+  set:
+    tipo_id: '1'
+    categoria_id: '128321'
+    fornecedor_id: '13666'
+    centro_id: '1655'
+    forma_pagamento: '1'
+  stats:
+    n: 3
+  exemplo_detalhes: MENSALIDADE SCANNER
+- id: R175
+  when_all:
+  - WALAS
+  - ADIANTAMENTO
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '62382'
+    centro_id: '1657'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: WALAS ADIANTAMENTO
+- id: R176
+  when_all:
+  - STG
+  - RODA
+  set:
+    tipo_id: '1'
+    categoria_id: '130946'
+    fornecedor_id: '12298'
+    centro_id: '1624'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: STG 1 RODA - PIX
+- id: R177
+  when_all:
+  - STG
+  - ABASTECIMENTO
+  - GALAO
+  set:
+    tipo_id: '1'
+    categoria_id: '130950'
+    fornecedor_id: '15341'
+    centro_id: '1626'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: STG ABASTECIMENTO GALAO - PIX
+- id: R178
+  when_all:
+  - CASHTRACK
+  - SISTEMA
+  - FINANCEIRO
+  set:
+    tipo_id: '1'
+    categoria_id: '128321'
+    fornecedor_id: '16645'
+    centro_id: '1658'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: CASHTRACK SISTEMA FINANCEIRO - PIX
+- id: R179
+  when_all:
+  - BATERIA
+  - REVENDA
+  set:
+    tipo_id: '1'
+    categoria_id: '130953'
+    fornecedor_id: '12380'
+    centro_id: '1624'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: CD - 1 BATERIA REVENDA
+- id: R180
+  when_all:
+  - ABASTECIMENTO
+  - CARROS
+  set:
+    tipo_id: '1'
+    categoria_id: '130950'
+    fornecedor_id: '15338'
+    centro_id: '1626'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: CD - ABASTECIMENTO DE CARROS
+- id: R181
+  when_all:
+  - ALUGUEL
+  - ABEL
+  - LUZIA
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '12287'
+    centro_id: '1656'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: ALUGUEL ABEL SR LUZIA
+- id: R182
+  when_all:
+  - ALUGUEL
+  - JOAO
+  - STG
+  set:
+    tipo_id: '1'
+    categoria_id: '128330'
+    fornecedor_id: '12277'
+    centro_id: '1659'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: ALUGUEL SR JOAO STG MES JULHO
+- id: R183
+  when_all:
+  - MERCADO
+  - LIVRE
+  set:
+    tipo_id: '1'
+    categoria_id: '130947'
+    fornecedor_id: '12367'
+    centro_id: '1624'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: CD - MERCADO LIVRE
+- id: R184
+  when_all:
+  - ACORDO
+  - TRABALHISTA
+  - JOSE
+  set:
+    tipo_id: '4'
+    categoria_id: '130425'
+    fornecedor_id: '12295'
+    centro_id: '1657'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: ACORDO TRABALHISTA JOSE SOARES PARC 2 E 3
+- id: R185
+  when_all:
+  - WERLEY
+  - QUIMICOS
+  set:
+    tipo_id: '4'
+    categoria_id: '128368'
+    fornecedor_id: '12298'
+    centro_id: '1655'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: WERLEY QUIMICOS
+- id: R186
+  when_all:
+  - CASHTRACK
+  - FINANCEIRO
+  set:
+    tipo_id: '1'
+    categoria_id: '128321'
+    fornecedor_id: '16645'
+    centro_id: '1627'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: CASHTRACK FINANCEIRO - PIX
+- id: R187
+  when_all:
+  - PECAS
+  - MARCELO
+  set:
+    tipo_id: '1'
+    categoria_id: '130947'
+    fornecedor_id: '14322'
+    centro_id: '1624'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: CD - PECAS MARCELO
+- id: R188
+  when_all:
+  - STG
+  - UBER
+  - LOJA
+  set:
+    tipo_id: '1'
+    categoria_id: '128341'
+    fornecedor_id: '12376'
+    centro_id: '1668'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: STG - UBER LOJA
+- id: R189
+  when_all:
+  - WERLEY
+  - QUIMICOS
+  set:
+    tipo_id: '4'
+    categoria_id: '128368'
+    fornecedor_id: '12298'
+    centro_id: '1655'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: WERLEY QUIMICOS - PIX
+- id: R190
+  when_all:
+  - STG
+  - UBER
+  set:
+    tipo_id: '1'
+    categoria_id: '128341'
+    fornecedor_id: '12376'
+    centro_id: '1668'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: STG - UBER
+- id: R191
+  when_all:
+  - STG
+  - PECAS
+  - MERCADOLIVRE
+  set:
+    tipo_id: '1'
+    categoria_id: '130947'
+    fornecedor_id: '12367'
+    centro_id: '1624'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: STG - PECAS MERCADOLIVRE
+- id: R192
+  when_all:
+  - PNEUS
+  set:
+    tipo_id: '1'
+    categoria_id: '163446'
+    fornecedor_id: '34871'
+    centro_id: '2638'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: CD - PNEUS
+- id: R193
+  when_all:
+  - ACORDO
+  - TRABALHISTA
+  - FERNANDO
+  set:
+    tipo_id: '4'
+    categoria_id: '130425'
+    fornecedor_id: '20082'
+    centro_id: '1627'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: ACORDO TRABALHISTA FERNANDO VICTOR PARC 2 DE 4
+- id: R194
+  when_all:
+  - SACOS
+  - LIXO
+  set:
+    tipo_id: '1'
+    categoria_id: '128325'
+    fornecedor_id: '12650'
+    centro_id: '1668'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: CD - SACOS DE LIXO
+- id: R195
+  when_all:
+  - WALAS
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '62382'
+    centro_id: '1657'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: WALAS 0812 A 1212 - PIX
+- id: R196
+  when_all:
+  - CARTAO
+  - PECAS
+  set:
+    tipo_id: '1'
+    categoria_id: '130947'
+    fornecedor_id: '15105'
+    centro_id: '1624'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: CARTAO COMPRA DE PECAS
+- id: R197
+  when_all:
+  - STG
+  - CHAVEIRO
+  - TURBO
+  set:
+    tipo_id: '1'
+    categoria_id: '128334'
+    fornecedor_id: '48451'
+    centro_id: '1666'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: STG CHAVEIRO TURBO - PIX
+- id: R198
+  when_all:
+  - CASHTRACK
+  - FINANCEIRO
+  set:
+    tipo_id: '1'
+    categoria_id: '128321'
+    fornecedor_id: '16645'
+    centro_id: '1627'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: CASHTRACK FINANCEIRO
+- id: R199
+  when_all:
+  - ALUGUEL
+  - JOAO
+  - LOTE
+  set:
+    tipo_id: '1'
+    categoria_id: '128330'
+    fornecedor_id: '12277'
+    centro_id: '1659'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: ALUGUEL SR JOAO LOTE MES JUNHO
+- id: R200
+  when_all:
+  - TAXA
+  - ANTECIPACAO
+  - TICKETLOG
+  set:
+    tipo_id: '1'
+    categoria_id: '135168'
+    fornecedor_id: '13144'
+    centro_id: '1627'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: TAXA DE ANTECIPACAO TICKETLOG
+- id: R201
+  when_all:
+  - TAXA
+  - ANTECIPACAO
+  set:
+    tipo_id: '1'
+    categoria_id: '135168'
+    fornecedor_id: '13143'
+    centro_id: '1665'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: TAXA DE ANTECIPACAO
+- id: R202
+  when_all:
+  - TAXA
+  - ANTECIPACAO
+  - UNIDAS
+  set:
+    tipo_id: '1'
+    categoria_id: '135168'
+    fornecedor_id: '14221'
+    centro_id: '4446'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: TAXA ANTECIPACAO UNIDAS N 954848
+- id: R203
+  when_all:
+  - THINNER
+  - LIMPEZA
+  - PARC
+  set:
+    tipo_id: '1'
+    categoria_id: '131127'
+    fornecedor_id: '13168'
+    centro_id: '1657'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: THINNER LIMPEZA 20/5 - PARC 1/2
+- id: R204
+  when_all:
+  - THINNER
+  - LIMPEZA
+  - JUNIOR
+  set:
+    tipo_id: '1'
+    categoria_id: '131127'
+    fornecedor_id: '13168'
+    centro_id: '1657'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: THINNER LIMPEZA JUNIOR 2 COMPRAS PARC 2/3
+- id: R205
+  when_all:
+  - THINNER
+  - LIMPEZA
+  - JUNIOR
+  set:
+    tipo_id: '1'
+    categoria_id: '131127'
+    fornecedor_id: '13168'
+    centro_id: '1657'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: THINNER LIMPEZA JUNIOR 2 COMPRAS PARC 3/3
+- id: R206
+  when_all:
+  - THINNER
+  - LIMPEZA
+  - PARC
+  set:
+    tipo_id: '1'
+    categoria_id: '131127'
+    fornecedor_id: '13168'
+    centro_id: '1657'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: THINNER LIMPEZA PARC 1/2
+- id: R207
+  when_all:
+  - ALUGUEL
+  - CIGANO
+  - ADIANTAMENTO
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '16360'
+    centro_id: '1657'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: ALUGUEL CIGANO - ADIANTAMENTO
+- id: R208
+  when_all:
+  - STG
+  - UBER
+  - RETORNO
+  set:
+    tipo_id: '1'
+    categoria_id: '128341'
+    fornecedor_id: '12376'
+    centro_id: '1668'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: STG UBER RETORNO LOJA - PIX
+- id: R209
+  when_all:
+  - SANTANDER
+  set:
+    tipo_id: '4'
+    categoria_id: '128351'
+    fornecedor_id: '16289'
+    centro_id: '1625'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: BANCO SANTANDER
+- id: R210
+  when_all:
+  - STG
+  - UBER
+  set:
+    tipo_id: '1'
+    categoria_id: '259553'
+    fornecedor_id: '12376'
+    centro_id: '1668'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: STG UBER - PIX
+- id: R211
+  when_all:
+  - STG
+  - SERV
+  - ANDERSON
+  set:
+    tipo_id: '1'
+    categoria_id: '128334'
+    fornecedor_id: '12368'
+    centro_id: '1666'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: STG SERV ANDERSON - PIX
+- id: R212
+  when_all:
+  - BOMBAS
+  set:
+    tipo_id: '4'
+    categoria_id: '128351'
+    fornecedor_id: '16289'
+    centro_id: '1625'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: BOMBAS
+- id: R213
+  when_all:
+  - STG
+  - PECAS
+  - GUSTAVO
+  set:
+    tipo_id: '1'
+    categoria_id: '130947'
+    fornecedor_id: '12649'
+    centro_id: '1624'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: STG PECAS GUSTAVO LIDERANCA - PIX
+- id: R214
+  when_all:
+  - ALUGUEL
+  - ANTONIO
+  - LUZIA
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '12287'
+    centro_id: '1656'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: ALUGUEL ANTONIO SR LUZIA
+- id: R215
+  when_all:
+  - STG
+  - PECAS
+  - CICAL
+  set:
+    tipo_id: '1'
+    categoria_id: '130947'
+    fornecedor_id: '12671'
+    centro_id: '1624'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: STG PECAS CICAL - PIX
+- id: R216
+  when_all:
+  - WAGNER
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '12280'
+    centro_id: '1627'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: WAGNER 0112 A 0512 - PIX
+- id: R217
+  when_all:
+  - STG
+  - PECAS
+  - BELCAR
+  set:
+    tipo_id: '1'
+    categoria_id: '130947'
+    fornecedor_id: '12374'
+    centro_id: '1624'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: STG PECAS BELCAR - PIX
+- id: R218
+  when_all:
+  - WALAS
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '62382'
+    centro_id: '1657'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: WALAS 0501 A 0901 - PIX
+- id: R219
+  when_all:
+  - STG
+  - MALP
+  - PECAS
+  set:
+    tipo_id: '1'
+    categoria_id: '130947'
+    fornecedor_id: '42291'
+    centro_id: '1624'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: STG MALP PECAS - PIX
+- id: R220
+  when_all:
+  - CABO
+  - 2X2
+  - 5MM
+  set:
+    tipo_id: '1'
+    categoria_id: '156162'
+    fornecedor_id: '12367'
+    centro_id: '1659'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: CABO PP 2X2.5MM 100 MTS
+- id: R221
+  when_all:
+  - STG
+  - FERRAGISTA
+  set:
+    tipo_id: '1'
+    categoria_id: '128312'
+    fornecedor_id: '12648'
+    centro_id: '1668'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: STG FERRAGISTA AZ - PIX
+- id: R222
+  when_all:
+  - TARIFA
+  - RENOVACAO
+  - LIMITE
+  set:
+    tipo_id: '1'
+    categoria_id: '128345'
+    fornecedor_id: '12285'
+    centro_id: '5120'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: TARIFA RENOVACAO LIMITE CONTA GARANTIDA - 26
+- id: R223
+  when_all:
+  - RETIRADAS
+  - SEM
+  - INFORMACAO
+  set:
+    tipo_id: '4'
+    categoria_id: '128351'
+    fornecedor_id: '16289'
+    centro_id: '1625'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: RETIRADAS - SEM INFORMACAO
+- id: R224
+  when_all:
+  - SACO
+  - LIXO
+  set:
+    tipo_id: '1'
+    categoria_id: '128325'
+    fornecedor_id: '12650'
+    centro_id: '1668'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: CD 10 SACO DE LIXO - PIX
+- id: R225
+  when_all:
+  - STG
+  - GOMMA
+  - PNEUS
+  set:
+    tipo_id: '1'
+    categoria_id: '163446'
+    fornecedor_id: '34871'
+    centro_id: '2638'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: STG - GOMMA PNEUS
+- id: R226
+  when_all:
+  - EDIVANDRO
+  - EMPREST
+  - WERLEY
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '12308'
+    centro_id: '1660'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: PAGTO EDIVANDRO 24/02 A 02/03 PAGTO EMPREST EDIVANDRO WERLEY
+- id: R227
+  when_all:
+  - CARTAO
+  - PECAS
+  set:
+    tipo_id: '1'
+    categoria_id: '130946'
+    fornecedor_id: '15105'
+    centro_id: '1624'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: PAGTO CARTAO COMPRA PECAS
+- id: R228
+  when_all:
+  - CHICO
+  - PEDREIRO
+  - DIARIA
+  set:
+    tipo_id: '1'
+    categoria_id: '128315'
+    fornecedor_id: '72797'
+    centro_id: '6211'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: CHICO PEDREIRO 1 DIARIA - PIX
+- id: R229
+  when_all:
+  - ALZIRA
+  set:
+    tipo_id: '4'
+    categoria_id: '128351'
+    fornecedor_id: '21548'
+    centro_id: '1625'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: PAGTO ALZIRA
+- id: R230
+  when_all:
+  - ALUGUEL
+  - LOTE
+  - JOAO
+  set:
+    tipo_id: '1'
+    categoria_id: '128330'
+    fornecedor_id: '12277'
+    centro_id: '1659'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: PAGTO ALUGUEL LOTE SR JOAO
+- id: R231
+  when_all:
+  - ALUGUEL
+  - ABEL
+  - ANTONIO
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '12287'
+    centro_id: '1656'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: PAGTO ALUGUEL ABEL E ANTONIO
+- id: R232
+  when_all:
+  - CONSULTORIA
+  - JURIDICA
+  - PARC
+  set:
+    tipo_id: '1'
+    categoria_id: '240290'
+    fornecedor_id: '12647'
+    centro_id: '1690'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: CONSULTORIA JURIDICA PARC 1 MES
+- id: R233
+  when_all:
+  - MICROLATAS
+  set:
+    tipo_id: '1'
+    categoria_id: '130947'
+    fornecedor_id: '12366'
+    centro_id: '1624'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: MICROLATAS - PIX
+- id: R234
+  when_all:
+  - MATHEUS
+  - EMPAPELADOR
+  - ADIANTAMENTO
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '92417'
+    centro_id: '1657'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: MATHEUS EMPAPELADOR ADIANTAMENTO - PIX
+- id: R235
+  when_all:
+  - MARIA
+  - AMELIA
+  - PARTE
+  set:
+    tipo_id: '4'
+    categoria_id: '138688'
+    fornecedor_id: '13145'
+    centro_id: '1625'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: MARIA AMELIA PARTE MESADA - PIX
+- id: R236
+  when_all:
+  - DEB
+  - SEGURO
+  - PRESTAMISTA
+  set:
+    tipo_id: '1'
+    categoria_id: '128345'
+    fornecedor_id: '12285'
+    centro_id: '5120'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: DEB SEGURO PRESTAMISTA
+- id: R237
+  when_all:
+  - MARIA
+  - AMELIA
+  set:
+    tipo_id: '4'
+    categoria_id: '138688'
+    fornecedor_id: '13145'
+    centro_id: '1625'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: MARIA AMELIA - PIX
+- id: R238
+  when_all:
+  - MARCO
+  - TULIO
+  - ADIANTAMENTO
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '12314'
+    centro_id: '1657'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: MARCO TULIO ADIANTAMENTO - PIX
+- id: R239
+  when_all:
+  - DEB
+  - IOF
+  - IOF112
+  set:
+    tipo_id: '1'
+    categoria_id: '128346'
+    fornecedor_id: '12285'
+    centro_id: '5120'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: DEB.IOF - IOF112
+- id: R240
+  when_all:
+  - LOJA
+  - TINTAS
+  - AUTO
+  set:
+    tipo_id: '1'
+    categoria_id: '131127'
+    fornecedor_id: '14320'
+    centro_id: '1657'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: LOJA DE TINTAS AUTO REI - PIX
+- id: R241
+  when_all:
+  - LILIAN
+  - DIARISTA
+  set:
+    tipo_id: '4'
+    categoria_id: '485955'
+    fornecedor_id: '95089'
+    centro_id: '1668'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: LILIAN DIARISTA
+- id: R242
+  when_all:
+  - LAMPADAS
+  - LED
+  - FRONTIER
+  set:
+    tipo_id: '4'
+    categoria_id: '152997'
+    fornecedor_id: '12367'
+    centro_id: '1625'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: LAMPADAS DE LED FRONTIER
+- id: R243
+  when_all:
+  - DEB
+  - IOF
+  - IOF21
+  set:
+    tipo_id: '1'
+    categoria_id: '128346'
+    fornecedor_id: '12285'
+    centro_id: '5120'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: DEB.IOF - IOF21
+- id: R244
+  when_all:
+  - JUROS
+  - ADIANTAMENTO
+  - DEPOSITANTE
+  set:
+    tipo_id: '1'
+    categoria_id: '128348'
+    fornecedor_id: '12285'
+    centro_id: '5120'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: JUROS ADIANTAMENTO DEPOSITANTE
+- id: R245
+  when_all:
+  - DEB
+  - IOF
+  - IOF311
+  set:
+    tipo_id: '1'
+    categoria_id: '128346'
+    fornecedor_id: '12285'
+    centro_id: '5120'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: DEB.IOF - IOF311
+- id: R246
+  when_all:
+  - BLOQUEIO
+  - JUDICIAL
+  - ORDJUD
+  set:
+    tipo_id: '1'
+    categoria_id: '390828'
+    fornecedor_id: '69804'
+    centro_id: '9615'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: DEBITO BLOQUEIO JUDICIAL - 00113341420245180018 - ORDJUD
+- id: R247
+  when_all:
+  - JHONATAN
+  - PINTOR
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '14588'
+    centro_id: '1657'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: JHONATAN PINTOR 05/05 A 09/05
+- id: R248
+  when_all:
+  - ENEAS
+  - SEMANAS
+  set:
+    tipo_id: '1'
+    categoria_id: '128335'
+    fornecedor_id: '12647'
+    centro_id: '1627'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: ENEAS 2 SEMANAS
+- id: R249
+  when_all:
+  - ESCOLA
+  - MARIA
+  - AMELIA
+  set:
+    tipo_id: '4'
+    categoria_id: '130424'
+    fornecedor_id: '12296'
+    centro_id: '1625'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: ESCOLA MARIA AMELIA PARCELAS ATRASADAS
+- id: R250
+  when_all:
+  - EVERTON
+  - MOTORISTA
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '12326'
+    centro_id: '1661'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: EVERTON MOTORISTA 24/03 A 30/03
+- id: R251
+  when_all:
+  - FELIPE
+  - ADM
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '12273'
+    centro_id: '1627'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: FELIPE ADM 26/05 A 01/06
+- id: R252
+  when_all:
+  - FELIPE
+  - MECANICO
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '12322'
+    centro_id: '1655'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: FELIPE MECANICO 24/03 A 30/03
+- id: R253
+  when_all:
+  - GLOBAL
+  - TINTAS
+  - ACERTO
+  set:
+    tipo_id: '1'
+    categoria_id: '131127'
+    fornecedor_id: '13667'
+    centro_id: '1657'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: GLOBAL TINTAS ACERTO DIVIDA - PIX
+- id: R254
+  when_all:
+  - FERRAGISTA
+  set:
+    tipo_id: '1'
+    categoria_id: '128312'
+    fornecedor_id: '12648'
+    centro_id: '1668'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: FERRAGISTA - PIX
+- id: R255
+  when_all:
+  - INTERNET
+  - CLARO
+  - MES
+  set:
+    tipo_id: '1'
+    categoria_id: '128310'
+    fornecedor_id: '12290'
+    centro_id: '1627'
+    forma_pagamento: '2'
+  stats:
+    n: 2
+  exemplo_detalhes: PAGTO INTERNET CLARO MES DE MAIO E JUNHO
+- id: R256
+  when_all:
+  - PECAS
+  - CARTAO
+  set:
+    tipo_id: '1'
+    categoria_id: '130947'
+    fornecedor_id: '15105'
+    centro_id: '1624'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: PAGTO PECAS CARTAO DE CREDITO
+- id: R257
+  when_all:
+  - UNIMED
+  set:
+    tipo_id: '4'
+    categoria_id: '130335'
+    fornecedor_id: '12289'
+    centro_id: '1625'
+    forma_pagamento: '2'
+  stats:
+    n: 2
+  exemplo_detalhes: PAGTO UNIMED 24513628 24636415 24756715
+- id: R258
+  when_all:
+  - STG
+  - ELETROPEL
+  set:
+    tipo_id: '1'
+    categoria_id: '130946'
+    fornecedor_id: '12378'
+    centro_id: '1624'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: PIX EMITIDO OUTRA IF - PAGAMENTO PIX 10.344.403 0001-01 STG ELETROPEL
+    - PIX
+- id: R259
+  when_all:
+  - STG
+  - ABASTECIMENTO
+  - CARRO
+  set:
+    tipo_id: '1'
+    categoria_id: '130950'
+    fornecedor_id: '15341'
+    centro_id: '1626'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: STG - ABASTECIMENTO DE CARRO
+- id: R260
+  when_all:
+  - CONSERTO
+  - BANCOS
+  set:
+    tipo_id: '1'
+    categoria_id: '128334'
+    fornecedor_id: '12384'
+    centro_id: '1666'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: CD 2 CONSERTO DE BANCOS - PIX
+- id: R261
+  when_all:
+  - STG
+  - BATERIAS
+  set:
+    tipo_id: '1'
+    categoria_id: '130953'
+    fornecedor_id: '12380'
+    centro_id: '1624'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: STG - 3 BATERIAS
+- id: R262
+  when_all:
+  - STG
+  - CAFE
+  set:
+    tipo_id: '1'
+    categoria_id: '128341'
+    fornecedor_id: '12980'
+    centro_id: '1668'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: STG - 1 KG CAFE
+- id: R263
+  when_all:
+  - SINTRA
+  set:
+    tipo_id: '1'
+    categoria_id: '130951'
+    fornecedor_id: '14320'
+    centro_id: '1667'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: CD 2 SINTRA - PIX
+- id: R264
+  when_all:
+  - SISTEMA
+  - FINANCEIRO
+  - CASHTRACK
+  set:
+    tipo_id: '1'
+    categoria_id: '128321'
+    fornecedor_id: '16645'
+    centro_id: '1627'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: SISTEMA FINANCEIRO CASHTRACK - PIX
+- id: R265
+  when_all:
+  - SINTRA
+  - LAVA
+  - JATO
+  set:
+    tipo_id: '1'
+    categoria_id: '130951'
+    fornecedor_id: '14320'
+    centro_id: '1667'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: CD 2 SINTRA LAVA JATO - PIX
+- id: R266
+  when_all:
+  - FERRAMENTAS
+  - PARA
+  - MECANICA
+  set:
+    tipo_id: '1'
+    categoria_id: '128312'
+    fornecedor_id: '12367'
+    centro_id: '1655'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: FERRAMENTAS PARA MECANICA
+- id: R267
+  when_all:
+  - ABASTECIMENTO
+  - CARROS
+  set:
+    tipo_id: '1'
+    categoria_id: '130950'
+    fornecedor_id: '15338'
+    centro_id: '1626'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: CD ABASTECIMENTO CARROS - PIX
+- id: R268
+  when_all:
+  - RETIRADA
+  - SEM
+  - INFORMACAO
+  set:
+    tipo_id: '4'
+    categoria_id: '128351'
+    fornecedor_id: '16289'
+    centro_id: '1625'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: RETIRADA - SEM INFORMACAO
+- id: R269
+  when_all:
+  - RETIRADA
+  set:
+    tipo_id: '4'
+    categoria_id: '128351'
+    fornecedor_id: '16289'
+    centro_id: '1625'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: RETIRADA
+- id: R270
+  when_all:
+  - NAVESA
+  - MOLDURA
+  - MILHA
+  set:
+    tipo_id: '1'
+    categoria_id: '130947'
+    fornecedor_id: '12978'
+    centro_id: '1626'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: PIX NAVESA MOLDURA MILHA LOGAN EBW6B31
+- id: R271
+  when_all:
+  - PIX EMITIDO OUTRA IF - PIX
+  set:
+    tipo_id: '1'
+    categoria_id: '128312'
+    fornecedor_id: '12648'
+    centro_id: '1668'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: PIX EMITIDO OUTRA IF - PIX
+- id: R272
+  when_all:
+  - STG
+  - BELCAR
+  - PECAS
+  set:
+    tipo_id: '1'
+    categoria_id: '130947'
+    fornecedor_id: '12374'
+    centro_id: '1624'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: PIX EMITIDO OUTRA IF - PAGAMENTO PIX 02.918.639 0001-86 STG BELCAR
+    PECAS - PIX
+- id: R273
+  when_all:
+  - PECAS
+  - BELCAR
+  set:
+    tipo_id: '1'
+    categoria_id: '130947'
+    fornecedor_id: '12374'
+    centro_id: '1624'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: CD PECAS BELCAR - PIX
+- id: R274
+  when_all:
+  - WERLEY
+  - ADIANTAMENTO
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '12298'
+    centro_id: '1655'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: PIX EMITIDO OUTRA IF - PAGAMENTO PIX ***.656.981-** WERLEY ADIANTAMENTO
+    - PIX
+- id: R275
+  when_all:
+  - MOISES
+  - ADIANTAMENTO
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '12297'
+    centro_id: '1657'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: PIX EMITIDO OUTRA IF - PAGAMENTO PIX ***.540.673-** MOISES ADIANTAMENTO
+    - PIX
+- id: R276
+  when_all:
+  - STG
+  - RETIFICA
+  - MOTOR
+  set:
+    tipo_id: '1'
+    categoria_id: '128334'
+    fornecedor_id: '12373'
+    centro_id: '1666'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: PIX EMITIDO OUTRA IF - PAGAMENTO PIX ***.144.191-** STG RETIFICA
+    MOTOR - PIX
+- id: R277
+  when_all:
+  - MICROLATAS
+  - PECAS
+  - PINTURA
+  set:
+    tipo_id: '1'
+    categoria_id: '130947'
+    fornecedor_id: '12366'
+    centro_id: '1624'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: PIX EMITIDO OUTRA IF - MICROLATAS PECAS PINTURA
+- id: R278
+  when_all:
+  - PISTOLA
+  - PINTURA
+  - PARA
+  set:
+    tipo_id: '1'
+    categoria_id: '156162'
+    fornecedor_id: '13667'
+    centro_id: '3052'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: PISTOLA DE PINTURA PARA VERNIZ 1.3
+- id: R279
+  when_all:
+  - PISCINEIRO
+  - CASA
+  set:
+    tipo_id: '4'
+    categoria_id: '130423'
+    fornecedor_id: '12293'
+    centro_id: '1625'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: PISCINEIRO CASA - PIX
+- id: R280
+  when_all:
+  - CONSERTO
+  - BANCOS
+  set:
+    tipo_id: '1'
+    categoria_id: '128334'
+    fornecedor_id: '12384'
+    centro_id: '1666'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: CD CONSERTO DE 2 BANCOS - PIX
+- id: R281
+  when_all:
+  - MALP
+  - PECAS
+  set:
+    tipo_id: '1'
+    categoria_id: '130947'
+    fornecedor_id: '42291'
+    centro_id: '1624'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: CD MALP PECAS - PIX
+- id: R282
+  when_all:
+  - PEDRO
+  - FELIPE
+  - DIARIAS
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '50760'
+    centro_id: '1657'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: PEDRO FELIPE 2 DIARIAS E MEIA - PIX
+- id: R283
+  when_all:
+  - MATERIAL
+  - LAVA
+  - JATO
+  set:
+    tipo_id: '1'
+    categoria_id: '130951'
+    fornecedor_id: '14320'
+    centro_id: '1667'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: CD MATERIAL LAVA JATO POLIMENTO - PIX
+- id: R284
+  when_all:
+  - PAULINHO
+  - AJUDA
+  - SEMANAL
+  set:
+    tipo_id: '4'
+    categoria_id: '466012'
+    fornecedor_id: '12309'
+    centro_id: '1667'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: PAULINHO AJUDA SEMANAL - PIX
+- id: R285
+  when_all:
+  - MICROLATAS
+  - FZP5A32
+  set:
+    tipo_id: '1'
+    categoria_id: '130947'
+    fornecedor_id: '12366'
+    centro_id: '1624'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: CD MICROLATAS FZP5A32 - PIX
+- id: R286
+  when_all:
+  - MICROLATAS
+  - RSE9D56
+  set:
+    tipo_id: '1'
+    categoria_id: '130947'
+    fornecedor_id: '12366'
+    centro_id: '1624'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: CD MICROLATAS RSE9D56 - PIX
+- id: R287
+  when_all:
+  - JUAN
+  - LANTERNEIRO
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '12317'
+    centro_id: '1656'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: JUAN LANTERNEIRO 2411 A 2811 - PIX
+meta:
+  gerado_em: '2026-02-25T01:26:23.697201'
+  fonte_csv: cashtrack_gastos.csv
+  total_gastos_lidos: 5610
+  total_regras_geradas: 287
+  criterio: 1 regra por detalhes normalizado; mantidas apenas com frequencia >= 2;
+    tokens when_all extraidos removendo stopwords
+  token_rule: stopwords removidas; se token único for genérico, usa 2 primeiras palavras
+    do detalhe
+  regras_removidas:
+    motivo: detalhes muito genérico
+    valores:
+    - DESPESAS
+    - DIVERSOS
+    - GERAL
+    - OUTROS
+    - VARIOS
