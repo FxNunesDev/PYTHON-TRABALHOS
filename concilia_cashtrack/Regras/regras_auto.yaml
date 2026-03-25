@@ -136,7 +136,6 @@ rules:
 - id: R011
   when_all:
   - WERLEY
-  - ADIANTAMENTO
   set:
     tipo_id: '4'
     categoria_id: '128352'
@@ -145,7 +144,7 @@ rules:
     forma_pagamento: '1'
   stats:
     n: 27
-  exemplo_detalhes: WERLEY ADIANTAMENTO - PIX
+  exemplo_detalhes: WERLEY 02/03 A 06/03 - PIX
 - id: R012
   when_all:
   - CIGANO
@@ -268,9 +267,7 @@ rules:
   exemplo_detalhes: CD PECAS MARCELO - PIX
 - id: R021
   when_all:
-  - JONATHAN
-  - CONSULTOR
-  - JURID
+  - JONATHAN 
   set:
     tipo_id: '1'
     categoria_id: '240290'
@@ -756,8 +753,7 @@ rules:
   exemplo_detalhes: ENERGIA CASA
 - id: R057
   when_all:
-  - ABEL
-  - ADIANTAMENTO
+  - ABEL  
   set:
     tipo_id: '4'
     categoria_id: '128352'
@@ -875,7 +871,6 @@ rules:
 - id: R066
   when_all:
   - WERLEY
-  - ADIANTAMENTO
   set:
     tipo_id: '4'
     categoria_id: '128352'
@@ -955,8 +950,7 @@ rules:
   exemplo_detalhes: 'ADV ACORDO PABLO - PARC 1/8 CHAVE: 036.273.951-07'
 - id: R072
   when_all:
-  - EDIVANDRO
-  - ADIANTAMENTO
+  - EDIVANDRO  
   set:
     tipo_id: '4'
     categoria_id: '128352'
@@ -996,8 +990,7 @@ rules:
 - id: R075
   when_all:
   - GLOBAL
-  - TINTAS
-  - ANTIGO
+  - TINTAS  
   set:
     tipo_id: '1'
     categoria_id: '131127'
@@ -1220,7 +1213,6 @@ rules:
 - id: R092
   when_all:
   - WALAS
-  - ADIANTAMENTO
   set:
     tipo_id: '4'
     categoria_id: '128352'
@@ -1593,8 +1585,7 @@ rules:
   exemplo_detalhes: MULTA INFRACAO MOVIDA RNQ6F83 - ISAIAS
 - id: R120
   when_all:
-  - ROBSON
-  - ADIANTAMENTO
+  - ROBSON  
   set:
     tipo_id: '4'
     categoria_id: '128352'
@@ -1729,7 +1720,6 @@ rules:
 - id: R130
   when_all:
   - DANTAS
-  - ADIANTAMENTO
   set:
     tipo_id: '4'
     categoria_id: '128352'
@@ -1970,8 +1960,7 @@ rules:
   exemplo_detalhes: TAXA ANTECIPACAO UNIDAS
 - id: R148
   when_all:
-  - SALMO
-  - ADIANTAMENTO
+  - SALMO  
   set:
     tipo_id: '4'
     categoria_id: '128352'
@@ -2298,8 +2287,7 @@ rules:
 - id: R173
   when_all:
   - RECARGA
-  - PRE
-  - PAGA
+  - CELULAR
   set:
     tipo_id: '1'
     categoria_id: '128309'
@@ -2325,7 +2313,6 @@ rules:
 - id: R175
   when_all:
   - WALAS
-  - ADIANTAMENTO
   set:
     tipo_id: '4'
     categoria_id: '128352'
@@ -2498,9 +2485,7 @@ rules:
   exemplo_detalhes: CD - PECAS MARCELO
 - id: R188
   when_all:
-  - STG
   - UBER
-  - LOJA
   set:
     tipo_id: '1'
     categoria_id: '128341'
@@ -3172,8 +3157,7 @@ rules:
 - id: R238
   when_all:
   - MARCO
-  - TULIO
-  - ADIANTAMENTO
+  - TULIO  
   set:
     tipo_id: '4'
     categoria_id: '128352'
@@ -3655,7 +3639,6 @@ rules:
 - id: R274
   when_all:
   - WERLEY
-  - ADIANTAMENTO
   set:
     tipo_id: '4'
     categoria_id: '128352'
@@ -3833,7 +3816,6 @@ rules:
 - id: R287
   when_all:
   - JUAN
-  - LANTERNEIRO
   set:
     tipo_id: '4'
     categoria_id: '128352'
@@ -3843,7 +3825,473 @@ rules:
   stats:
     n: 2
   exemplo_detalhes: JUAN LANTERNEIRO 2411 A 2811 - PIX
+- id: R288
+  when_all:
+    - REMILSON
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '96418'
+    centro_id: '1657'
+    forma_pagamento: '1'
+- id: R289
+  when_all:
+    - YURY
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '53602'
+    centro_id: '1657'
+    forma_pagamento: '1'
+  exemplo_detalhes: YURY PREPARADOR 08/09 A 12/09 - PIX
+- id: R290
+  when_all:
+    - EDUARDO
+    - PEREIRA
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '12320'
+    centro_id: '1660'
+    forma_pagamento: '1'
+  exemplo_detalhes: EDUARDO PEREIRA 16/02 A 20/02 - PIX
+- id: R291
+  when_all:
+    - EDUARDA    
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '12299'
+    centro_id: '1627'
+    forma_pagamento: '1'
+  exemplo_detalhes: EDUARDA ADM 16/02 A 20/02 - PIX
+- id: R292
+  when_all:
+    - DEIVID    
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '48141'
+    centro_id: '1667'
+    forma_pagamento: '1'
+  stats:
+    n: 6
+  exemplo_detalhes: DEIVID LAVA JATO 16/02 A 20/02 - PIX
+- id: R293
+  when_all:
+    - ABEL
+    - PINTOR
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '12310'
+    centro_id: '1657'
+    forma_pagamento: '1'
+  stats:
+    n: 74
+  exemplo_detalhes: ABEL PINTOR 17/03 A 23/03
+- id: R294
+  when_all:
+    - ROBSON
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '12311'
+    centro_id: '1657'
+    forma_pagamento: '1'
+  stats:
+    n: 62
+  exemplo_detalhes: ROBSON PRODUCAO 1205 A 1605 - PIX  
+- id: R295
+  when_all:
+    - DANILO
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '12319'
+    centro_id: '1660'
+    forma_pagamento: '1'
+  stats:
+    n: 52
+  exemplo_detalhes: DANILO SUPERVISOR 16/06 A 22/06
+- id: R296
+  when_all:
+    - MARIO
+    - MECANICO
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '24427'
+    centro_id: '1655'
+    forma_pagamento: '1'
+  stats:
+    n: 42
+  exemplo_detalhes: MARIO MECANICO 1602 A 2002 - PIX
+- id: R297
+  when_all:
+    - LUCAS
+    - PINTOR
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '33881'
+    centro_id: '1657'
+    forma_pagamento: '1'
+  stats:
+    n: 35
+  exemplo_detalhes: LUCAS PINTOR 1602 A 2002 - PIX
+
+- id: R298
+  when_all:
+    - 100
+    - LIMITS
+  set:
+    tipo_id: '1'
+    categoria_id: '505737'
+    fornecedor_id: '33880'
+    centro_id: '1666'
+    forma_pagamento: '1'
+  stats:
+    n: 1
+  exemplo_detalhes: LAVA JATO 100 LIMITS 0707 A 1107 - PIX
+
+- id: R299
+  when_all:
+    - JONATHAN
+    - ADV
+  set:
+    tipo_id: '1'
+    categoria_id: '240290'
+    fornecedor_id: '74240'
+    centro_id: '1690'
+    forma_pagamento: '1'
+  stats:
+    n: 4
+  exemplo_detalhes: JONATHAN ADV 2912 A 0201 - PIX
+
+- id: R300
+  when_all:
+    - AILTON
+    - PRODUTOS
+  set:
+    tipo_id: '1'
+    categoria_id: '130951'
+    fornecedor_id: '12370'
+    centro_id: '1667'
+    forma_pagamento: '1'
+  stats:
+    n: 29
+  exemplo_detalhes: AILTON PRODUTOS PEDIDO 30/01 - PIX
+
+- id: R301
+  when_all:
+    - CASA
+    - PINTOR
+  set:
+    tipo_id: '1'
+    categoria_id: '131127'
+    fornecedor_id: '71194'
+    centro_id: '1657'
+    forma_pagamento: '1'
+  stats:
+    n: 15
+  exemplo_detalhes: CASA DO PINTOR 20/02 A 26/02 - PIX
+
+- id: R302
+  when_all:
+    - GLOBAL
+    - TINTAS
+  set:
+    tipo_id: '1'
+    categoria_id: '131127'
+    fornecedor_id: '13667'
+    centro_id: '1657'
+    forma_pagamento: '1'
+  stats:
+    n: 62
+  exemplo_detalhes: GLOBAL TINTAS 2606 A 0307 - PIX
+
+- id: R303
+  when_all:
+    - ROSE
+  set:
+    tipo_id: '4'
+    categoria_id: '130426'
+    fornecedor_id: '13230'
+    centro_id: '1625'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: ROSE 4 DIARIAS - PIX
+
+- id: R304
+  when_all:
+    - SUZANNY
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '12301'
+    centro_id: '1627'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: SUZANNY ADM 16/02 A 20/02 - PIX
+
+- id: R305
+  when_all:
+    - SUILLANA
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '12302'
+    centro_id: '1627'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: SUILLANA ADM 16/02 A 20/02 - PIX
+
+- id: R306
+  when_all:
+    - JHONATAN
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '13230'
+    centro_id: '1627'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: JHONATAN ADN 16/02 A 20/02 - PIX
+
+- id: R307
+  when_all:
+    - JHONATAN
+    - VT
+  set:
+    tipo_id: '4'
+    categoria_id: '128364'
+    fornecedor_id: '12300'
+    centro_id: '1627'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: SUILLANA ADM 16/02 A 20/02 - PIX
+
+- id: R308
+  when_all:
+    - EDUARDA
+    - VT  
+  set:
+    tipo_id: '4'
+    categoria_id: '128364'
+    fornecedor_id: '12299'
+    centro_id: '1627'
+    forma_pagamento: '1'
+  exemplo_detalhes: EDUARDA VT 16/02 A 20/02 - PIX
+
+- id: R309
+  when_all:
+    - EDUARDO
+    - DUDU
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '12307'
+    centro_id: '1627'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: EDUARDO DUDU 16/02 A 20/02 - PIX
+
+- id: R310
+  when_all:
+    - THYANE    
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '95894'
+    centro_id: '1627'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: THYANE ADM 16/02 A 20/02 - PIX
+
+- id: R311
+  when_all:
+    - SILVIA    
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '94029'
+    centro_id: '1627'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: SILVIA ADM 16/02 A 20/02 - PIX
+
+- id: R312
+  when_all:
+    - EQUATORIAL
+    - CASA    
+  set:
+    tipo_id: '4'
+    categoria_id: '130422'
+    fornecedor_id: '12283'
+    centro_id: '1625'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: EQUATORIAL CASA
+
+- id: R313
+  when_all:
+    - ENERGIA
+    - CASA   
+  set:
+    tipo_id: '4'
+    categoria_id: '130422'
+    fornecedor_id: '9402912283'
+    centro_id: '1625'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: ENERGIA CASA
+- id: R314
+  when_all:
+    - GENILTON       
+  set:
+    tipo_id: '4'
+    categoria_id: '130427'
+    fornecedor_id: '102856'
+    centro_id: '1625'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: GENILTON FUNC FAZENDA 09/03 A 15/03 - PIX
+- id: R315
+  when_all:
+    - LEONARDO       
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '57562'
+    centro_id: '1657'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: LEONARDO COLORISTA 09/03 A 15/03 - PIX
+- id: R316
+  when_all:
+    -   
+  set:
+    tipo_id: '1'
+    categoria_id: ''
+    fornecedor_id: ''
+    centro_id: ''
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: 
+- id: R317
+  when_all:
+    - SK
+    - AUTOMOTIVE    
+  set:
+    tipo_id: '1'
+    categoria_id: '130949'
+    fornecedor_id: '17418'
+    centro_id: '1624'
+    forma_pagamento: '2'
+  stats:
+    n: 2
+  exemplo_detalhes: SK AUTOMOTIVE BOLETO
+- id: R318
+  when_all:
+    - DUCHA   
+  set:
+    tipo_id: '1'
+    categoria_id: '505737'
+    fornecedor_id: '97368'
+    centro_id: '1666'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: STG - DUCHA IMPLANTACAO - PIX
+- id: R319
+  when_all:
+    - DUCHA
+    - IMPLANTACAO
+  set:
+    tipo_id: '1'
+    categoria_id: '505737'
+    fornecedor_id: '97368'
+    centro_id: '1666'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: STG - DUCHA IMPLANTACAO - PIX
+- id: R320
+  when_all:
+    - JET
+    - SKI
+  set:
+    tipo_id: '4'
+    categoria_id: '128351'
+    fornecedor_id: '12385'
+    centro_id: '1625'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: JET SKI SOCIEDADE THIAGUINHO - PARC /6
+- id: R321
+  when_all:
+    - GUILHERME
+  set:
+    tipo_id: '4'
+    categoria_id: '128352'
+    fornecedor_id: '74215'
+    centro_id: '1667'
+    forma_pagamento: '1'
+  stats:
+    n: 2
+  exemplo_detalhes: GUILHERME LAVA JATO 16/02 A 20/02 - PIX
+- id: R322
+  when_all:
+    - "LILIANE"
+    - "POLIDORA"
+  set:
+    tipo_id: "4"
+    categoria_id: "128352"
+    fornecedor_id: "12321"
+    forma_pagamento: "1"
+    centro_id: "1657"
+  stats:
+    n: 2
+  exemplo_detalhes: LILIANE POLIDORA 16/02 A 20/02 - PIX
+- id: R323
+  when_all:
+    - "BLING"    
+  set:
+    tipo_id: "1"
+    categoria_id: "128321"
+    fornecedor_id: "81417"
+    forma_pagamento: "2"
+    centro_id: "1658"
+  stats:
+    n: 3
+  exemplo_detalhes: BLING SISTEMA FINANCEIRO - PIX  
 meta:
+
+  politica_regras_simplificadas:
+    - Nível 1: usar apenas o nome quando o nome identifica sozinho o fornecedor/categoria/centro.
+    - Nível 2: usar nome + contexto apenas se o nome for ambíguo.
+    - Nível 3: usar serviço + contexto quando o nome não for lançado de forma consistente.
+  simplificacoes_aplicadas:
+    - R011, R066 e R274: WERLEY
+    - R092 e R175: WALAS
+    - R287: JUAN
+    - DEIVID e REMILSON já estavam simplificados
+    - PISCINEIRO mantido como PISCINEIRO + CASA
   gerado_em: '2026-02-25T01:26:23.697201'
   fonte_csv: cashtrack_gastos.csv
   total_gastos_lidos: 5610

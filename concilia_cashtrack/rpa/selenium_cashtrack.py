@@ -93,6 +93,7 @@ SENHA = (os.getenv("CASH_SENHA") or "").strip()
 EDGE_DRIVER_PATH = os.getenv("EDGE_DRIVER_PATH") or r"C:\drivers_edge\msedgedriver.exe"
 
 DO_IMPORT_OFX = (os.getenv("CASH_DO_IMPORT_OFX") or "true").lower() in ("1", "true", "yes", "y")
+KEEP_BROWSER_OPEN = (os.getenv("CASH_KEEP_BROWSER_OPEN") or "true").lower() in ("1","true","yes","y")
 BANCO_NOME = os.getenv("CASH_BANCO") or "SICOOB WAGNER"
 
 TIMEOUT = int(os.getenv("CASH_TIMEOUT") or "20")
@@ -497,6 +498,20 @@ def has_gasto_action(driver, txid: int):
     xpath = f"//*[@*[name()='wire:click']=\"{action_value}\"]"
     els = driver.find_elements(By.XPATH, xpath)
     return any(e.is_displayed() for e in els) if els else False
+
+
+def limpar_descricao_pix(texto: str) -> str:
+
+    # remove prefixo do banco
+    texto = re.sub(r'PIX EMITIDO.*?PAGAMENTO PIX', '', texto)
+
+    # remove CPF mascarado
+    texto = re.sub(r'\*\*\*.\d{3}.\d{3}-\*\*', '', texto)
+
+    # remove final - PIX
+    texto = texto.replace("- PIX", "")
+
+    return texto.strip()
     
 
 # =========================
@@ -873,12 +888,23 @@ def extract_row_data(row) -> Dict[str, str]:
         except Exception:
             return ""
 
+    # pega descrição original
+    descricao_raw = safe_text(1)
+    print("Descricao capturada:", descricao_raw)
+
+    # limpa texto do banco
+    descricao_limpa = limpar_descricao_pix(descricao_raw)
+    print("Descricao limpa:", descricao_limpa)
+    
     return {
-        "descricao": safe_text(1),
+        "descricao": descricao_limpa,
         "valor": safe_text(2),
         "data": safe_text(3),
         "conta": safe_text(4),
     }
+
+    
+    
 
 def get_txid_from_row(row) -> int:
     wk = row.get_attribute("wire:key") or ""
@@ -901,6 +927,7 @@ def row_tem_acao_gasto(driver, txid: int) -> bool:
         return len(els) > 0
     except Exception:
         return False
+    
 
 # =========================
 # Form wait
@@ -1031,31 +1058,36 @@ def select_vscomp_value(driver, wrapper, value, timeout=20):
     if value.isdigit():
         candidates.append(f"{value}.0")
 
-    # 1) tenta via JS no <select> (muito mais rápido)
+    # 1) tenta via JS no <select> (mais rápido)
     for v in candidates:
         if _set_select_via_js(driver, wrapper, v):
             return
 
-    # 2) abre o vscomp
+    # 2) abre o VSComp (às vezes só depois de abrir as opções aparecem)
     open_vscomp(driver, wrapper, timeout=timeout)
-    time.sleep(0.15)
+    time.sleep(0.12)
 
-    # 3) acha o container de opções VISÍVEL (o dropdown aberto)
+    # 2.1) tenta de novo via JS (safe e rápido)
+    for v in candidates:
+        if _set_select_via_js(driver, wrapper, v):
+            close_vscomp(driver)
+            return
+
+    # 3) acha o container de opções VISÍVEL (dropdown aberto)
     end_time = time.time() + timeout
     last_seen = {"values": [], "texts": []}
 
     while time.time() < end_time:
         try:
-            # container aberto (visível)
             containers = driver.find_elements(By.CSS_SELECTOR, ".vscomp-options-container")
             containers = [c for c in containers if c.is_displayed()]
             if not containers:
-                time.sleep(0.10)
+                time.sleep(0.08)
                 continue
 
             cont = containers[-1]
 
-            # tenta encontrar a opção por data-value
+            # tenta encontrar a opção por data-value (visível)
             found = None
             for v in candidates:
                 opts = cont.find_elements(By.CSS_SELECTOR, f".vscomp-option[data-value='{v}']")
@@ -1074,23 +1106,32 @@ def select_vscomp_value(driver, wrapper, value, timeout=20):
                 pass
 
             if found:
-                driver.execute_script("arguments[0].scrollIntoView({block:'center'});", found)
-                driver.execute_script("arguments[0].click();", found)
-                time.sleep(0.10)
+                try:
+                    driver.execute_script("arguments[0].scrollIntoView({block:'center'});", found)
+                except Exception:
+                    pass
+                try:
+                    driver.execute_script("arguments[0].click();", found)
+                except Exception:
+                    try:
+                        found.click()
+                    except Exception:
+                        driver.execute_script("arguments[0].click();", found)
+
+                time.sleep(0.08)
                 close_vscomp(driver)
                 return
 
-            # scroll incremental (não varre 60s)
+            # scroll incremental (necessário para carregar listas grandes)
             try:
-                driver.execute_script("arguments[0].scrollTop = arguments[0].scrollTop + 240;", cont)
+                driver.execute_script("arguments[0].scrollTop = arguments[0].scrollTop + 260;", cont)
             except Exception:
                 pass
 
-            time.sleep(0.12)
+            time.sleep(0.10)
         except Exception:
-            time.sleep(0.12)
+            time.sleep(0.10)
 
-    # timeout -> erro com contexto útil
     close_vscomp(driver)
     raise TimeoutException(
         f"Não encontrei opção data-value={value} (tentou {candidates}) em {timeout}s | "
@@ -1908,6 +1949,9 @@ def main() -> None:
       "Quando terminar, volte aqui e aperte ENTER para fechar o navegador...")
         log("✅ Processo finalizado com sucesso.")
     finally:
+        if KEEP_BROWSER_OPEN:
+            log("🧷 KEEP_BROWSER_OPEN=true — navegador ficará aberto.")
+            return
         try:
             driver.quit()
         except Exception:
