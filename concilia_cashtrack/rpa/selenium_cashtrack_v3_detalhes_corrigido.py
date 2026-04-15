@@ -51,6 +51,7 @@ import os, re, json, traceback
 import time
 import signal
 import re
+import sys
 from pathlib import Path
 from typing import Optional, Dict, List, Any
 import datetime
@@ -58,6 +59,10 @@ import unicodedata
 from typing import Dict
 from dotenv import load_dotenv
 import yaml  # pip install pyyaml
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
 
 from selenium import webdriver
 from selenium.webdriver.edge.service import Service as EdgeService
@@ -75,13 +80,23 @@ from selenium.common.exceptions import (
     StaleElementReferenceException,
 )
 
+from engine_regras.coletor_aprendizado import (
+    ColetorAprendizado,
+    montar_payload_coleta,
+)
+
+from engine_regras.tratador_ofx import (
+    encontrar_ofx_mais_recente,
+    tratar_arquivo_ofx,
+)
+
 # =========================
 # PATHS / ENV
 # =========================
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]  # rpa -> concilia_cashtrack (se estiver dentro /rpa)
 ENV_PATH = Path(__file__).resolve().parent / ".env"
 load_dotenv(ENV_PATH)
+APRENDIZADO_DIR = PROJECT_ROOT / "aprendizado"
 
 URL_LOGIN = "https://cashtrack.com.br/login"
 LANCA_URL = "https://cashtrack.com.br/lancamento"
@@ -176,6 +191,40 @@ def alpine_select_by_data_value(driver, button_id: str, option_value: str, timeo
     if label:
         print(f"✅ {label} selecionado: {option_value}")
 
+    return True
+
+def clicar_salvar_livewire(driver, timeout: int = 25, valores: Optional[Dict[str, str]] = None) -> bool:
+    try:
+        btn = wait_btn_salvar_habilitar(driver, timeout=timeout)
+    except Exception:
+        sync = sync_gasto_livewire_state(driver, valores=valores)
+        log(f"⚠️ Salvar desabilitado; após sync Livewire: {sync}")
+        try:
+            time.sleep(0.5)
+            btn = wait_btn_salvar_habilitar(driver, timeout=min(8, timeout))
+        except Exception as e2:
+            log(f"❌ Salvar NÃO habilitou: {type(e2).__name__} | {e2}")
+            return False
+
+    for t in range(1, 4):
+        try:
+            driver.execute_script("arguments[0].scrollIntoView({block:'center'});", btn)
+            driver.execute_script("arguments[0].click();", btn)
+            break
+        except (StaleElementReferenceException, ElementClickInterceptedException) as e:
+            log(f"⚠️ Clique Salvar falhou {t}/3: {type(e).__name__} | {e}")
+            time.sleep(0.5)
+            try:
+                btn = wait_btn_salvar_habilitar(driver, timeout=timeout)
+            except Exception:
+                pass
+
+    try:
+        WebDriverWait(driver, 10).until(EC.staleness_of(btn))
+        log("✅ Salvar (re-render detectado).")
+    except Exception:
+        log("✅ Salvar clicado.")
+    time.sleep(0.4)
     return True
 
 def log(msg: str) -> None:
@@ -604,124 +653,164 @@ def limpar_descricao_pix(texto: str) -> str:
 
 def open_transaction_dropdown_action(driver, txid: int, tipo: str, timeout: int = 12):
     """
-    Abre o dropdown da linha (txid) e clica na ação (tipo: 'gasto' ou 'receita').
-    Robusto para casos em que o menu é renderizado fora da <tr> (menu "teleportado").
-    - 4 tentativas reais (retry)
-    - espera "best effort" do menu renderizar (não derruba o fluxo)
-    - fecha dropdown anterior com ESC antes de tentar (evita menu duplicado)
-    - clique resiliente (normal + JS)
+    Abre o menu de ações da linha e seleciona a ação correta,
+    esperando o menu realmente abrir antes de clicar.
+
+    Suporta variações de tipo:
+      - gasto <-> movimentacao
+      - receita
+      - transferencia
     """
     row_xpath = f"//tr[@*[name()='wire:key']='row-{txid}']"
-    btn_xpath = row_xpath + "//td[@id='acao']//button[@type='button']"
+    btn_xpath = row_xpath + "//td[@id='acao']//button[@type='button' and contains(@class,'inline-flex')]"
 
-    action_value = f"openTransaction({txid}, '{tipo}')"
-    item_in_row_xpath = row_xpath + f"//*[@*[name()='wire:click']=\"{action_value}\"]"
-    item_global_xpath = f"//*[@*[name()='wire:click']=\"{action_value}\"]"
+    # aceita alias para não quebrar quando o sistema trocar o nome interno
+    aliases_map = {
+        "gasto": ["gasto", "movimentacao"],
+        "movimentacao": ["movimentacao", "gasto"],
+        "receita": ["receita"],
+        "transferencia": ["transferencia"],
+    }
+    tipos_candidatos = aliases_map.get(tipo, [tipo])
 
     last_err = None
 
-    for attempt in range(1, 5):
+    for attempt in range(1, 4):
         try:
-            # 0) garante row presente e centraliza
+            # 1) relocaliza a row a cada tentativa
             row = WebDriverWait(driver, timeout).until(
                 EC.presence_of_element_located((By.XPATH, row_xpath))
             )
             driver.execute_script("arguments[0].scrollIntoView({block:'center'});", row)
-            time.sleep(0.12)
+            time.sleep(0.20)
 
-            # 0.1) fecha qualquer dropdown/menu anterior (evita overlay/múltiplos menus)
+            # 2) fecha menu anterior
             try:
-                from selenium.webdriver.common.keys import Keys
-                driver.switch_to.active_element.send_keys(Keys.ESCAPE)
+                driver.find_element(By.TAG_NAME, "body").send_keys(Keys.ESCAPE)
             except Exception:
                 pass
-            time.sleep(0.03)
+            time.sleep(0.10)
 
-            # 1) abre o dropdown (setinha)
+            # 3) botão da setinha
             btn = WebDriverWait(driver, timeout).until(
                 EC.element_to_be_clickable((By.XPATH, btn_xpath))
             )
+
             try:
                 btn.click()
             except Exception:
                 driver.execute_script("arguments[0].click();", btn)
 
-            # 2) espera o menu renderizar (best effort: ajuda muito em Livewire/teleport)
-            time.sleep(0.05)
-            try:
-                WebDriverWait(driver, 2).until(
-                    lambda d: any(
-                        e.is_displayed()
-                        for e in d.find_elements(By.XPATH, item_global_xpath)
-                    )
+            # 4) espera o menu da própria linha abrir
+            menu = WebDriverWait(driver, timeout).until(
+                lambda d: _find_visible_action_menu_for_row(d, txid)
+            )
+
+            # 5) tenta achar a ação correta dentro do menu aberto
+            action_btn = _find_action_button_in_menu(menu, txid, tipos_candidatos)
+
+            if action_btn is None:
+                disponiveis = _list_menu_actions(menu)
+                raise TimeoutException(
+                    f"Ação não encontrada para txid={txid} tipo={tipo}. Disponíveis: {disponiveis}"
                 )
+            # fallback: se não abriu, chama direto via Livewire
+            try:
+                driver.execute_script(f"""
+                    Livewire.all().forEach(component => {{
+                        try {{
+                            component.call('openTransaction', {txid}, '{tipo}');
+                        }} catch(e) {{}}
+                    }});
+                """)
+                time.sleep(1.0)
             except Exception:
                 pass
-
-            # 3) tenta clicar no item (prioriza o global — menu teleportado costuma ficar fora da row)
-            clicked = False
-            for candidate_xpath in (item_global_xpath, item_in_row_xpath):
-                els = driver.find_elements(By.XPATH, candidate_xpath)
-                if not els:
-                    continue
-
-                # pega o primeiro visível; se nenhum visível, pega o primeiro mesmo
-                el = next((e for e in els if e.is_displayed()), els[0])
-
-                # tenta esperar clicável (às vezes falha por overlay; não derruba)
-                try:
-                    WebDriverWait(driver, 2).until(
-                        EC.element_to_be_clickable((By.XPATH, candidate_xpath))
-                    )
-                except Exception:
-                    pass
-
-                # clique resiliente
-                try:
-                    el.click()
-                except Exception:
-                    driver.execute_script("arguments[0].click();", el)
-
-                clicked = True
-                break
-
-            if not clicked:
-                raise TimeoutException(f"Item '{tipo}' não apareceu (txid={txid}).")
-
-            return  # ✅ sucesso
-
+            
         except Exception as e:
             last_err = e
+            print(f"⚠️ Tentativa {attempt}/3 falhou em open_transaction_dropdown_action: {type(e).__name__} | {e}", flush=True)
+            time.sleep(0.40)
 
-            # tenta salvar diagnóstico, mas não deixa a falha do diag mascarar o erro real
+    raise last_err if last_err else TimeoutException(
+        f"Falha ao abrir ação '{tipo}' para txid={txid}"
+    )
+
+
+def _find_visible_action_menu_for_row(driver, txid: int):
+    """
+    Procura o menu visível da própria linha.
+    Estrutura observada:
+      td#acao -> div.inline-block.text-left -> button(seta) + div(menu)
+    """
+    candidates = driver.find_elements(
+        By.XPATH,
+        f"//tr[@*[name()='wire:key']='row-{txid}']//td[@id='acao']//div[contains(@class,'inline-block')]//div[@role='menu' or contains(@class,'shadow-lg')]"
+    )
+
+    for el in candidates:
+        try:
+            if el.is_displayed():
+                return el
+        except Exception:
+            pass
+
+    # fallback: menu visível dentro da célula de ação da linha
+    candidates = driver.find_elements(
+        By.XPATH,
+        f"//tr[@*[name()='wire:key']='row-{txid}']//td[@id='acao']//*[self::div or self::section][@role='menu' or contains(@class,'shadow-lg')]"
+    )
+    for el in candidates:
+        try:
+            if el.is_displayed():
+                return el
+        except Exception:
+            pass
+
+    return False
+
+
+def _find_action_button_in_menu(menu, txid: int, tipos_candidatos: list[str]):
+    """
+    Acha o botão certo dentro do menu aberto.
+    Usa @*[name()='wire:click'] para evitar erro de namespace no XPath.
+    """
+    for tipo in tipos_candidatos:
+        xpath = (
+            f".//*[@role='menuitem' and "
+            f"contains(@*[name()='wire:click'], \"openTransaction({txid}, '{tipo}')\")]"
+        )
+
+        els = menu.find_elements(By.XPATH, xpath)
+        for el in els:
             try:
-                base = dump_diag(
-                    driver,
-                    tag=f"dropdown_fail_txid_{txid}_{tipo}_attempt_{attempt}",
-                    context={
-                        "attempt": attempt,
-                        "txid": txid,
-                        "tipo": tipo,
-                        "row_xpath": row_xpath,
-                        "btn_xpath": btn_xpath,
-                        "action_value": action_value,
-                        "item_in_row_xpath": item_in_row_xpath,
-                        "item_global_xpath": item_global_xpath,
-                        "exception": repr(e),
-                    },
-                    out_dir="diagnostics",
-                )
-                print(f"🧪 DIAG salvo em: {base}__*")
+                if el.is_displayed():
+                    return el
             except Exception:
                 pass
 
-            # retry real
-            if attempt < 4:
-                time.sleep(0.35)
-                continue
+    return None
 
-            raise last_err
-        
+
+def _list_menu_actions(menu):
+    """
+    Retorna lista para debug:
+    texto + wire:click disponível no menu.
+    """
+    out = []
+    try:
+        items = menu.find_elements(By.XPATH, ".//*[@role='menuitem']")
+        for it in items:
+            try:
+                txt = (it.text or "").strip()
+                wc = (it.get_attribute("wire:click") or "").strip()
+                out.append({"texto": txt, "wire:click": wc})
+            except Exception:
+                pass
+    except Exception:
+        pass
+    return out
+
 
 # =========================
 # YAML RULES
@@ -874,12 +963,21 @@ def do_login(driver) -> None:
 # =========================
 
 def find_latest_ofx() -> str:
-    pasta_ofx = PROJECT_ROOT / "01_EntradaOFX" / "ofx"
-    arquivos = list(pasta_ofx.glob("*.ofx"))
-    if not arquivos:
-        raise FileNotFoundError(f"Nenhum .ofx encontrado em: {pasta_ofx}")
-    caminho = max(arquivos, key=lambda p: p.stat().st_mtime)
-    return str(caminho)
+    """
+    Agora não devolve mais o OFX bruto.
+    Localiza o OFX bruto mais recente, gera o tratado e devolve o caminho do tratado.
+    """
+    pasta_entrada = PROJECT_ROOT / "01_EntradaOFX" / "ofx"
+    pasta_saida = PROJECT_ROOT / "01_EntradaOFX" / "ofx_tratado"
+
+    caminho_bruto = encontrar_ofx_mais_recente(pasta_entrada)
+    log(f"📂 OFX bruto encontrado: {caminho_bruto}")
+
+    caminho_tratado = tratar_arquivo_ofx(caminho_bruto, pasta_saida)
+    log(f"📂 OFX tratado que será importado: {caminho_tratado}")
+
+    return str(caminho_tratado)
+
 
 def abrir_importar(driver, timeout: int = 30) -> None:
     log("📂 Abrindo Importar...")
@@ -900,6 +998,7 @@ def abrir_importar(driver, timeout: int = 30) -> None:
     )
     log("✅ Importar pronto (Novo OFX visível)")
 
+
 def abrir_modal_novo_ofx(driver, timeout: int = 30) -> None:
     for _ in range(3):
         btn = WebDriverWait(driver, timeout).until(
@@ -908,7 +1007,9 @@ def abrir_modal_novo_ofx(driver, timeout: int = 30) -> None:
         driver.execute_script("arguments[0].scrollIntoView({block:'center'});", btn)
         driver.execute_script("arguments[0].click();", btn)
         try:
-            WebDriverWait(driver, 8).until(EC.presence_of_element_located((By.ID, "selectBanco")))
+            WebDriverWait(driver, 8).until(
+                EC.presence_of_element_located((By.ID, "selectBanco"))
+            )
             log("✅ Modal Novo OFX abriu")
             return
         except Exception:
@@ -917,7 +1018,9 @@ def abrir_modal_novo_ofx(driver, timeout: int = 30) -> None:
             except Exception:
                 pass
             time.sleep(0.6)
+
     raise TimeoutException("Não consegui abrir modal Novo OFX")
+
 
 def selecionar_banco(driver, banco_nome: str, timeout: int = 20) -> None:
     log(f"🏦 Selecionando banco: {banco_nome}")
@@ -1051,9 +1154,34 @@ def row_tem_acao_gasto(driver, txid: int) -> bool:
 # =========================
 
 def wait_formulario_detalhes(driver, timeout: int = 30):
-    return WebDriverWait(driver, timeout).until(
-        EC.visibility_of_element_located((By.ID, "detalhes"))
-    )
+    """
+    Espera o formulário da movimentação abrir.
+    Não depende só do #detalhes.
+    """
+    def _achar_form(d):
+        candidatos = [
+            (By.ID, "detalhes"),
+            (By.XPATH, "//textarea[@id='detalhes' or @name='detalhes']"),
+            (By.XPATH, "//input[@id='detalhes' or @name='detalhes']"),
+            (By.XPATH, "//*[self::textarea or self::input][contains(@wire:model,'detalhes')]"),
+            (By.XPATH, "//button[@wire:click and contains(@wire:click,'salvarGasto')]"),
+            (By.XPATH, "//label[contains(normalize-space(.), 'Tipo')]/following::*[1]"),
+        ]
+
+        for by, sel in candidatos:
+            try:
+                els = d.find_elements(by, sel)
+                for el in els:
+                    try:
+                        if el.is_displayed():
+                            return el
+                    except Exception:
+                        pass
+            except Exception:
+                pass
+        return False
+
+    return WebDriverWait(driver, timeout).until(_achar_form)
 
 
 def perf_now() -> float:
@@ -1154,18 +1282,54 @@ def contexto_form_confere(desc_tabela: str, detalhes_form: str) -> bool:
     return len(hits) >= needed
 
 def ler_form_detalhes_e_valor(driver) -> tuple[str, str]:
-    detalhes_el = wait_formulario_detalhes(driver, timeout=TIMEOUT)
-    detalhes = (detalhes_el.get_attribute("value") or "").strip()
+    """
+    Lê detalhes e valor do formulário de forma tolerante ao layout novo.
+    """
+    detalhes = ""
     valor_form = ""
-    try:
-        el_val = driver.find_element(
-            By.XPATH,
-            "//input[contains(@id,'valor') or contains(@name,'valor')]"
-        )
-        valor_form = (el_val.get_attribute("value") or "").strip()
-    except Exception:
-        valor_form = ""
+
+    # detalhes
+    candidatos_detalhes = [
+        (By.ID, "detalhes"),
+        (By.XPATH, "//textarea[@id='detalhes' or @name='detalhes']"),
+        (By.XPATH, "//input[@id='detalhes' or @name='detalhes']"),
+        (By.XPATH, "//*[self::textarea or self::input][contains(@wire:model,'detalhes')]"),
+    ]
+
+    for by, sel in candidatos_detalhes:
+        try:
+            els = driver.find_elements(by, sel)
+            for el in els:
+                if el.is_displayed():
+                    detalhes = (el.get_attribute("value") or el.text or "").strip()
+                    if detalhes:
+                        break
+            if detalhes:
+                break
+        except Exception:
+            pass
+
+    # valor
+    candidatos_valor = [
+        (By.XPATH, "//input[contains(@id,'valor') or contains(@name,'valor')]"),
+        (By.XPATH, "//*[self::input][contains(@wire:model,'valor')]"),
+    ]
+
+    for by, sel in candidatos_valor:
+        try:
+            els = driver.find_elements(by, sel)
+            for el in els:
+                if el.is_displayed():
+                    valor_form = (el.get_attribute("value") or "").strip()
+                    if valor_form:
+                        break
+            if valor_form:
+                break
+        except Exception:
+            pass
+
     return detalhes, valor_form
+
 
 def fechar_formulario_aberto(driver) -> None:
     try:
@@ -1179,47 +1343,63 @@ def fechar_formulario_aberto(driver) -> None:
 
 def abrir_gasto_confirmado(driver, txid: int, desc_tabela: str, valor_linha: str, timeout: int = TIMEOUT, tentativas: int = 3) -> Dict[str, str]:
     last_err: Optional[Exception] = None
+
     for attempt in range(1, tentativas + 1):
         try:
             fechar_formulario_aberto(driver)
+
             row_xpath = f"//tr[@*[name()='wire:key']='row-{txid}']"
-            try:
-                row = WebDriverWait(driver, timeout).until(
-                    EC.presence_of_element_located((By.XPATH, row_xpath))
-                )
-                driver.execute_script("arguments[0].scrollIntoView({block:'center'});", row)
-                time.sleep(0.12)
-            except Exception:
-                pass
-
-            open_transaction_dropdown_action(driver, txid, "gasto")
-            detalhes_el = wait_formulario_detalhes(driver, timeout=timeout)
-
-            WebDriverWait(driver, min(10, timeout)).until(
-                lambda d: (detalhes_el.get_attribute("value") or "").strip() != ""
+            row = WebDriverWait(driver, timeout).until(
+                EC.presence_of_element_located((By.XPATH, row_xpath))
             )
+            driver.execute_script("arguments[0].scrollIntoView({block:'center'});", row)
+            time.sleep(0.15)
+
+            open_transaction_dropdown_action(driver, txid, "movimentacao")
+
+            # espera algum sinal de formulário aberto
+            wait_formulario_detalhes(driver, timeout=timeout)
+            time.sleep(0.60)  # dá tempo para Livewire terminar o render
 
             detalhes, valor_form = ler_form_detalhes_e_valor(driver)
-            if not contexto_form_confere(desc_tabela, detalhes):
-                raise RuntimeError("contexto_descricao_divergente")
-            if valor_linha and valor_form and _norm_money(valor_linha) != _norm_money(valor_form):
-                raise RuntimeError("contexto_valor_divergente")
 
-            return {"detalhes": detalhes, "valor_form": valor_form, "attempt": str(attempt)}
+            if not detalhes:
+                # fallback: tenta achar algum texto do formulário aberto
+                try:
+                    painel = driver.find_element(By.XPATH, "//button[contains(@wire:click,'salvarGasto')]/ancestor::*[self::div or self::form][1]")
+                    painel_txt = (painel.text or "").strip()
+                    detalhes = painel_txt[:200]
+                except Exception:
+                    pass
+
+            if not contexto_form_confere(desc_tabela, detalhes):
+                raise RuntimeError(f"contexto_descricao_divergente | tabela='{desc_tabela}' | form='{detalhes}'")
+
+            if valor_linha and valor_form and _norm_money(valor_linha) != _norm_money(valor_form):
+                raise RuntimeError(f"contexto_valor_divergente | tabela='{valor_linha}' | form='{valor_form}'")
+
+            return {
+                "detalhes": detalhes,
+                "valor_form": valor_form,
+                "attempt": str(attempt),
+            }
 
         except Exception as e:
             last_err = e
             log(f"⚠️ Contexto do formulário não confirmou para txid={txid} (tentativa {attempt}/{tentativas}): {type(e).__name__}")
+
             try:
-                detalhes_atual, _ = ler_form_detalhes_e_valor(driver)
-                if detalhes_atual:
-                    log(f"🧾 Form(detalhes): {detalhes_atual[:140]}")
+                detalhes_atual, valor_atual = ler_form_detalhes_e_valor(driver)
+                log(f"🧾 Form(detalhes lido): {detalhes_atual[:180] if detalhes_atual else '[vazio]'}")
+                log(f"💰 Form(valor lido): {valor_atual if valor_atual else '[vazio]'}")
             except Exception:
                 pass
+
             fechar_formulario_aberto(driver)
-            time.sleep(0.35 * attempt)
+            time.sleep(0.40 * attempt)
 
     raise last_err if last_err else TimeoutException("Falha ao confirmar contexto do formulário")
+
 
 def novo_perfil_linha(txid: int, step: int) -> Dict[str, Any]:
     return {
@@ -1563,6 +1743,132 @@ TIPO_ID_TO_TEXTO = {
     "4": "Pessoal",
 }
 
+def get_vscomp_wrapper_by_field_id(driver, field_id: str, timeout: int = 10):
+    """
+    Localiza o host do campo VSComp pelo id fixo do campo e,
+    dentro dele, pega o wrapper real do componente.
+    
+    Exemplo:
+      field_id='categorias'
+    """
+    host = WebDriverWait(driver, timeout).until(
+        EC.presence_of_element_located((By.ID, field_id))
+    )
+
+    wrapper = host.find_element(By.CSS_SELECTOR, ".vscomp-ele-wrapper")
+    return host, wrapper
+
+
+def open_vscomp_by_field_id(driver, field_id: str, timeout: int = 10):
+    """
+    Abre um VSComp a partir do id fixo do campo.
+    """
+    host, wrapper = get_vscomp_wrapper_by_field_id(driver, field_id, timeout=timeout)
+
+    driver.execute_script("arguments[0].scrollIntoView({block:'center'});", host)
+    time.sleep(0.12)
+
+    toggle = wrapper.find_element(By.CSS_SELECTOR, ".vscomp-toggle-button")
+
+    try:
+        toggle.click()
+    except Exception:
+        driver.execute_script("arguments[0].click();", toggle)
+
+    def _dropdown_abriu(d):
+        try:
+            expanded = (wrapper.get_attribute("aria-expanded") or "").lower()
+            if expanded == "true":
+                return True
+
+            boxes = d.find_elements(By.CSS_SELECTOR, ".vscomp-dropbox-container")
+            return any(b.is_displayed() for b in boxes)
+        except Exception:
+            return False
+
+    WebDriverWait(driver, timeout).until(_dropdown_abriu)
+
+    return host, wrapper
+
+
+def select_vscomp_value_by_field_id(driver, field_id: str, value: str, timeout: int = 15):
+    """
+    Seleciona uma opção do VSComp usando o id fixo do campo + data-value da opção.
+
+    Exemplo:
+      select_vscomp_value_by_field_id(driver, "categorias", "130950")
+    """
+    value = str(value).replace(".0", "").strip()
+
+    host, wrapper = open_vscomp_by_field_id(driver, field_id, timeout=timeout)
+
+    end_time = time.time() + timeout
+    last_seen = []
+
+    while time.time() < end_time:
+        try:
+            boxes = driver.find_elements(By.CSS_SELECTOR, ".vscomp-dropbox-container")
+            visible_boxes = [b for b in boxes if b.is_displayed()]
+
+            if visible_boxes:
+                box = visible_boxes[-1]
+
+                opts = box.find_elements(By.CSS_SELECTOR, f".vscomp-option[data-value='{value}']")
+                opts = [o for o in opts if o.is_displayed()]
+
+                if opts:
+                    opt = opts[0]
+                    driver.execute_script("arguments[0].scrollIntoView({block:'center'});", opt)
+
+                    try:
+                        opt.click()
+                    except Exception:
+                        driver.execute_script("arguments[0].click();", opt)
+
+                    time.sleep(0.20)
+
+                    try:
+                        driver.find_element(By.TAG_NAME, "body").send_keys(Keys.ESCAPE)
+                    except Exception:
+                        pass
+
+                    return True
+
+                # amostra para debug
+                try:
+                    amostra = box.find_elements(By.CSS_SELECTOR, ".vscomp-option")
+                    last_seen = [
+                        ((o.get_attribute("data-value") or "").strip(), (o.text or "").strip())
+                        for o in amostra[:10]
+                    ]
+                except Exception:
+                    pass
+
+                # scroll na lista
+                try:
+                    scroll_area = box.find_element(By.CSS_SELECTOR, ".vscomp-options-container")
+                    driver.execute_script(
+                        "arguments[0].scrollTop = arguments[0].scrollTop + 260;",
+                        scroll_area
+                    )
+                except Exception:
+                    pass
+
+            time.sleep(0.10)
+
+        except Exception:
+            time.sleep(0.10)
+
+    try:
+        driver.find_element(By.TAG_NAME, "body").send_keys(Keys.ESCAPE)
+    except Exception:
+        pass
+
+    raise TimeoutException(
+        f"Não encontrei value={value} no campo '{field_id}' | amostra={last_seen}"
+    )
+
+
 def select_tipo_gasto_listbox(driver, tipo_id: str, timeout: int = 15) -> None:
     """
     Seleciona o Tipo de gasto num listbox (Alpine/Tailwind), ex:
@@ -1688,12 +1994,148 @@ def wait_btn_salvar_habilitar(driver, timeout: int = 25):
     WebDriverWait(driver, timeout).until(_enabled)
     return btn
 
-def clicar_salvar_livewire(driver, timeout: int = 25) -> bool:
+def sync_gasto_livewire_state(driver, valores: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
+    valores = valores or {}
+    payload = {
+        "tipo_id": str(valores.get("tipo_id") or "").strip(),
+        "categoria_id": str(valores.get("categoria_id") or "").strip(),
+        "fornecedor_id": str(valores.get("fornecedor_id") or "").strip(),
+        "forma_pagamento": str(valores.get("forma_pagamento") or "").strip(),
+        "centro_id": str(valores.get("centro_id") or "").strip(),
+        "detalhe": str(valores.get("_detalhes") or "").strip(),
+    }
+    try:
+        out = driver.execute_script(
+            """
+            const vals = arguments[0] || {};
+            const asIntOrNull = (v) => {
+              const s = String(v ?? '').trim();
+              if (!s) return null;
+              const n = Number(s);
+              return Number.isFinite(n) ? n : s;
+            };
+            const comp = (window.Livewire && Livewire.all)
+              ? Livewire.all().find(c => {
+                  const d = (c && c.snapshot && c.snapshot.data) ? c.snapshot.data : {};
+                  return d && Object.prototype.hasOwnProperty.call(d, 'openedTransaction')
+                    && Object.prototype.hasOwnProperty.call(d, 'centro')
+                    && Object.prototype.hasOwnProperty.call(d, 'fornecedores');
+                })
+              : null;
+
+            const setOnComp = (key, value) => {
+              if (!comp || value === null || value === undefined || value === '') return;
+              try { comp.$wire.set(key, value); } catch (e) {}
+            };
+
+            const dispatchHost = (id, value) => {
+              const host = document.getElementById(id);
+              if (!host) return false;
+              try {
+                if (typeof host.setValue === 'function' && value !== null && value !== undefined && value !== '') {
+                  host.setValue(String(value));
+                } else if ('value' in host && value !== null && value !== undefined) {
+                  host.value = String(value);
+                }
+                host.dispatchEvent(new Event('input', { bubbles: true }));
+                host.dispatchEvent(new Event('change', { bubbles: true }));
+                return true;
+              } catch (e) {
+                return false;
+              }
+            };
+
+            dispatchHost('categorias', vals.categoria_id);
+            dispatchHost('categoria', vals.categoria_id);
+            dispatchHost('fornecedores', vals.fornecedor_id);
+            dispatchHost('fornecedor', vals.fornecedor_id);
+            dispatchHost('selectCentro', vals.centro_id);
+            dispatchHost('centros', vals.centro_id);
+            dispatchHost('centro', vals.centro_id);
+            dispatchHost('selectFormaPagamento', vals.forma_pagamento);
+
+            const setMany = (keys, value) => {
+              for (const k of (keys || [])) setOnComp(k, value);
+            };
+            setMany(['categoriaGasto', 'categoria', 'categoriaId', 'categoria_id'], asIntOrNull(vals.categoria_id));
+            setMany(['fornecedor', 'fornecedorId', 'fornecedor_id'], asIntOrNull(vals.fornecedor_id));
+            setMany(['formaPagamento', 'forma_pagamento', 'formaPagamentoId'], asIntOrNull(vals.forma_pagamento));
+            setMany(['centro', 'centroId', 'centro_id'], (vals.centro_id || '').trim() || null);
+            setMany(['tipogasto', 'tipoGasto', 'tipo_id', 'tipoGastoId'], asIntOrNull(vals.tipo_id));
+            setMany(['form.categoria', 'form.categoria_id'], asIntOrNull(vals.categoria_id));
+            setMany(['form.fornecedor', 'form.fornecedor_id'], asIntOrNull(vals.fornecedor_id));
+            setMany(['form.formapagamento', 'form.formaPagamento'], asIntOrNull(vals.forma_pagamento));
+            setMany(['form.centro_id', 'form.centro', 'form.centroId'], (vals.centro_id || '').trim() || null);
+            setMany(['form.tipodoGasto', 'form.tipoGasto', 'form.tipogasto', 'form.tipo_id'], asIntOrNull(vals.tipo_id));
+            if ((vals.detalhe || '').trim()) {
+              setMany(['detalhe', 'detalhes'], String(vals.detalhe));
+              setMany(['form.detalhe', 'form.detalhes'], String(vals.detalhe));
+            }
+
+            const btn = document.querySelector("button[wire\\:click*='salvarGasto']");
+            const disabledAttr = btn ? btn.getAttribute('disabled') : null;
+            const disabledExpr = btn ? (btn.getAttribute(':disabled') || btn.getAttribute('x-bind:disabled') || '') : '';
+            const data = (comp && comp.snapshot && comp.snapshot.data) ? comp.snapshot.data : {};
+            return {
+              ok: !!comp,
+              disabledAttr,
+              disabledExpr,
+              livewire: {
+                tipogasto: data.tipogasto ?? null,
+                categoriaGasto: data.categoriaGasto ?? null,
+                fornecedor: data.fornecedor ?? null,
+                formaPagamento: data.formaPagamento ?? null,
+                centro: data.centro ?? null,
+                detalhe: data.detalhe ?? null,
+              }
+            };
+            """,
+            payload,
+        )
+        return out if isinstance(out, dict) else {}
+    except Exception as e:
+        return {"ok": False, "erro": f"{type(e).__name__}: {e}"}
+
+def clicar_salvar_livewire(driver, timeout: int = 25, valores: Optional[Dict[str, str]] = None) -> bool:
     try:
         btn = wait_btn_salvar_habilitar(driver, timeout=timeout)
     except Exception as e:
         log(f"❌ Salvar NÃO habilitou: {type(e).__name__} | {e}")
         return False
+
+    for t in range(1, 4):
+        try:
+            driver.execute_script("arguments[0].scrollIntoView({block:'center'});", btn)
+            driver.execute_script("arguments[0].click();", btn)
+            break
+        except (StaleElementReferenceException, ElementClickInterceptedException) as e:
+            log(f"⚠️ Clique Salvar falhou {t}/3: {type(e).__name__} | {e}")
+            time.sleep(0.5)
+            try:
+                btn = wait_btn_salvar_habilitar(driver, timeout=timeout)
+            except Exception:
+                pass
+
+    try:
+        WebDriverWait(driver, 10).until(EC.staleness_of(btn))
+        log("✅ Salvar (re-render detectado).")
+    except Exception:
+        log("✅ Salvar clicado.")
+    time.sleep(0.4)
+    return True
+
+def clicar_salvar_livewire(driver, timeout: int = 25, valores: Optional[Dict[str, str]] = None) -> bool:
+    try:
+        btn = wait_btn_salvar_habilitar(driver, timeout=timeout)
+    except Exception:
+        sync = sync_gasto_livewire_state(driver, valores=valores)
+        log(f"⚠️ Salvar desabilitado; após sync Livewire: {sync}")
+        try:
+            time.sleep(0.5)
+            btn = wait_btn_salvar_habilitar(driver, timeout=min(8, timeout))
+        except Exception as e2:
+            log(f"❌ Salvar NÃO habilitou: {type(e2).__name__} | {e2}")
+            return False
 
     for t in range(1, 4):
         try:
@@ -1960,16 +2402,13 @@ def preencher_form_gasto(driver, valores: Dict[str, str]) -> Dict[str, float]:
         last = None
         for attempt in range(1, 4):
             try:
-                select_vscomp_value(driver, cat_wrapper, categoria_id, timeout=TIMEOUT)
+                select_vscomp_value_by_field_id(driver, "categorias", categoria_id, timeout=TIMEOUT)
                 log(f"✅ {LABEL_CATEGORIA} (ID): {categoria_id}")
                 break
             except (TimeoutException, StaleElementReferenceException, ElementClickInterceptedException) as e:
                 last = e
                 close_overlays(driver)
                 time.sleep(0.30)
-                cat_wrapper, err_cat = _get_wrapper_by_key(driver, "categoria", timeout_each=1)
-                if not cat_wrapper:
-                    raise TimeoutException(f"Campo obrigatório não encontrado: {LABEL_CATEGORIA}") from err_cat
                 if attempt == 3:
                     raise TimeoutException(f"Falha em CATEGORIA: {type(last).__name__} | {last}")
         perf_log("Tempo CATEGORIA", t0, perfil, "categoria_total")
@@ -2145,6 +2584,9 @@ def tentar_ir_proxima_pagina_ofxreview(driver, processed_txids: set[int], timeou
     return False
 
 def processar_conciliacao_ofx(driver) -> None:
+    coletor = ColetorAprendizado(APRENDIZADO_DIR)
+    arquivo_ofx_origem = ""
+
     log("🧾 Abrindo /ofxreview...")
     driver.get(OFXREVIEW_URL)
     wait_ready(driver, timeout=PAGELOAD_TIMEOUT)
@@ -2243,6 +2685,20 @@ def processar_conciliacao_ofx(driver) -> None:
         if not row_tem_acao_gasto(driver, txid):
             log("⏭️ Linha parece RECEITA (sem ação 'Gasto'). Pulando.")
             perfil["status"] = "receita_pulada"
+
+            try:
+                payload = montar_payload_coleta(
+                    arquivo_ofx=arquivo_ofx_origem,
+                    txid=txid,
+                    row_data=row_data,
+                    resultado_regra={},
+                    status="receita_pulada",
+                    observacao="linha sem ação gasto",
+                )
+                coletor.registrar(payload)
+            except Exception as e:
+                log(f"⚠️ Falha ao registrar aprendizado (receita_pulada): {type(e).__name__} | {e}")
+
             perfil["linha_total"] = perf_elapsed(linha_start)
             log_resumo_linha(perfil)
             perf_linhas.append(perfil)
@@ -2262,6 +2718,20 @@ def processar_conciliacao_ofx(driver) -> None:
         except Exception as e:
             log(f"⚠️ Falha abrindo/confirmando Gasto do txid={txid}: {type(e).__name__} | {e}")
             perfil["status"] = "erro_contexto_form"
+
+            try:
+                payload = montar_payload_coleta(
+                    arquivo_ofx=arquivo_ofx_origem,
+                    txid=txid,
+                    row_data=row_data,
+                    resultado_regra={},
+                    status="erro",
+                    observacao=f"erro_contexto_form: {type(e).__name__} | {e}",
+                )
+                coletor.registrar(payload)
+            except Exception as reg_err:
+                log(f"⚠️ Falha ao registrar aprendizado (erro): {type(reg_err).__name__} | {reg_err}")
+
             fechar_formulario_aberto(driver)
             perfil["linha_total"] = perf_elapsed(linha_start)
             log_resumo_linha(perfil)
@@ -2289,9 +2759,25 @@ def processar_conciliacao_ofx(driver) -> None:
         valores["_detalhes"] = texto_regra
         perfil["rule_id"] = valores.get("rule_id", "")
 
-        if not valores or not any(valores.get(k) for k in ("categoria_id", "fornecedor_id", "centro_id", "forma_pagamento", "tipo_id")):
+        if not valores or not any(
+            valores.get(k) for k in ("categoria_id", "fornecedor_id", "centro_id", "forma_pagamento", "tipo_id")
+        ):
             log("⏭️ Sem regra aplicável (sem campos-chave). Pulando.")
             perfil["status"] = "sem_regra"
+
+            try:
+                payload = montar_payload_coleta(
+                    arquivo_ofx=arquivo_ofx_origem,
+                    txid=txid,
+                    row_data=row_data,
+                    resultado_regra=valores or {},
+                    status="sem_regra",
+                    observacao="nenhuma regra aplicável com campos-chave",
+                )
+                coletor.registrar(payload)
+            except Exception as e:
+                log(f"⚠️ Falha ao registrar aprendizado (sem_regra): {type(e).__name__} | {e}")
+
             fechar_formulario_aberto(driver)
             perfil["linha_total"] = perf_elapsed(linha_start)
             log_resumo_linha(perfil)
@@ -2301,6 +2787,20 @@ def processar_conciliacao_ofx(driver) -> None:
         if (valores.get("categoria_id") or "").strip() and not (valores.get("tipo_id") or "").strip():
             log("⏭️ Regra tem categoria_id mas não tem tipo_id (Categoria depende do Tipo). Pulando.")
             perfil["status"] = "regra_invalida_sem_tipo"
+
+            try:
+                payload = montar_payload_coleta(
+                    arquivo_ofx=arquivo_ofx_origem,
+                    txid=txid,
+                    row_data=row_data,
+                    resultado_regra=valores or {},
+                    status="erro",
+                    observacao="regra inválida: categoria_id sem tipo_id",
+                )
+                coletor.registrar(payload)
+            except Exception as e:
+                log(f"⚠️ Falha ao registrar aprendizado (regra_invalida_sem_tipo): {type(e).__name__} | {e}")
+
             fechar_formulario_aberto(driver)
             perfil["linha_total"] = perf_elapsed(linha_start)
             log_resumo_linha(perfil)
@@ -2334,7 +2834,15 @@ def processar_conciliacao_ofx(driver) -> None:
                         detalhes = ctx["detalhes"]
                         valor_form = ctx.get("valor_form", "")
                     perfil_fill = preencher_form_gasto(driver, valores)
-                    for k in ("tipo_total", "categoria_total", "fornecedor_total", "wrapper_lookup_total", "forma_pgto_total", "centro_total", "preencher_total"):
+                    for k in (
+                        "tipo_total",
+                        "categoria_total",
+                        "fornecedor_total",
+                        "wrapper_lookup_total",
+                        "forma_pgto_total",
+                        "centro_total",
+                        "preencher_total",
+                    ):
                         perfil[k] = float(perfil_fill.get(k) or 0.0)
                     ok_preench = True
                     break
@@ -2351,6 +2859,20 @@ def processar_conciliacao_ofx(driver) -> None:
         except Exception as e:
             log(f"⚠️ Falha preenchendo form txid={txid}: {type(e).__name__} | {repr(e)}")
             perfil["status"] = "erro_preenchimento"
+
+            try:
+                payload = montar_payload_coleta(
+                    arquivo_ofx=arquivo_ofx_origem,
+                    txid=txid,
+                    row_data=row_data,
+                    resultado_regra=valores,
+                    status="erro",
+                    observacao=f"erro_preenchimento: {type(e).__name__} | {e}",
+                )
+                coletor.registrar(payload)
+            except Exception as reg_err:
+                log(f"⚠️ Falha ao registrar aprendizado (erro_preenchimento): {type(reg_err).__name__} | {reg_err}")
+
             fechar_formulario_aberto(driver)
             perfil["linha_total"] = perf_elapsed(linha_start)
             log_resumo_linha(perfil)
@@ -2358,7 +2880,7 @@ def processar_conciliacao_ofx(driver) -> None:
             continue
 
         t0 = perf_now()
-        ok = clicar_salvar_livewire(driver, timeout=TIMEOUT)
+        ok = clicar_salvar_livewire(driver, timeout=TIMEOUT, valores=valores)
         perfil["salvar_total"] = perf_elapsed(t0)
         log(f"⏱️ Tempo SALVAR: {perfil['salvar_total']:.2f}s")
 
@@ -2366,6 +2888,20 @@ def processar_conciliacao_ofx(driver) -> None:
             if PULAR_SE_SALVAR_NAO_HABILITAR:
                 log("⏭️ Pulando linha (Salvar não habilitou).")
                 perfil["status"] = "salvar_nao_habilitou"
+
+                try:
+                    payload = montar_payload_coleta(
+                        arquivo_ofx=arquivo_ofx_origem,
+                        txid=txid,
+                        row_data=row_data,
+                        resultado_regra=valores,
+                        status="erro",
+                        observacao="salvar nao habilitou",
+                    )
+                    coletor.registrar(payload)
+                except Exception as e:
+                    log(f"⚠️ Falha ao registrar aprendizado (erro_salvar): {type(e).__name__} | {e}")
+
                 fechar_formulario_aberto(driver)
                 time.sleep(0.6)
                 fechar_formulario_aberto(driver)
@@ -2373,10 +2909,25 @@ def processar_conciliacao_ofx(driver) -> None:
                 log_resumo_linha(perfil)
                 perf_linhas.append(perfil)
                 continue
+
             raise RuntimeError("Salvar não habilitou e PULAR_SE_SALVAR_NAO_HABILITAR=false")
 
         time.sleep(0.8)
-        perfil["status"] = "salvo"
+        perfil["status"] = "match_ok"
+
+        try:
+            payload = montar_payload_coleta(
+                arquivo_ofx=arquivo_ofx_origem,
+                txid=txid,
+                row_data=row_data,
+                resultado_regra=valores,
+                status="match_ok",
+                observacao="salvo com regra automatica",
+            )
+            coletor.registrar(payload)
+        except Exception as e:
+            log(f"⚠️ Falha ao registrar aprendizado (match_ok): {type(e).__name__} | {e}")
+
         perfil["linha_total"] = perf_elapsed(linha_start)
         log_resumo_linha(perfil)
         perf_linhas.append(perfil)
@@ -2394,7 +2945,7 @@ def processar_conciliacao_ofx(driver) -> None:
 
     if perf_linhas:
         total_lote = perf_elapsed(perf_lote_start)
-        salvas = [p for p in perf_linhas if p.get("status") == "salvo"]
+        salvas = [p for p in perf_linhas if p.get("status") in ("salvo", "match_ok")]
 
         def media(chave: str) -> float:
             vals = [float(p.get(chave) or 0.0) for p in perf_linhas if float(p.get(chave) or 0.0) > 0]
@@ -2413,7 +2964,11 @@ def processar_conciliacao_ofx(driver) -> None:
         log(f"   Média preencher total: {media('preencher_total'):.2f}s")
         log(f"   Média salvar: {media('salvar_total'):.2f}s")
         log(f"   Média linha total: {media('linha_total'):.2f}s")
-        log(f"   Pior linha: TXID {pior.get('txid')} com {float(pior.get('linha_total') or 0.0):.2f}s ({pior.get('status')})")
+        log(
+            f"   Pior linha: TXID {pior.get('txid')} com "
+            f"{float(pior.get('linha_total') or 0.0):.2f}s ({pior.get('status')})"
+        )
+
 
 def main() -> None:
     install_sigint_debug()
@@ -2434,7 +2989,7 @@ def main() -> None:
 
         if DO_IMPORT_OFX:
             caminho = find_latest_ofx()
-            log(f"📂 OFX mais recente: {caminho}")
+            log(f"📂 OFX tratado pronto para importação: {caminho}")
             importar_ofx(driver, BANCO_NOME, caminho)
 
         processar_conciliacao_ofx(driver)

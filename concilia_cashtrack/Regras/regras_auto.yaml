@@ -4056,12 +4056,12 @@ rules:
   set:
     tipo_id: '4'
     categoria_id: '128352'
-    fornecedor_id: '13230'
+    fornecedor_id: '12300'
     centro_id: '1627'
     forma_pagamento: '1'
   stats:
     n: 2
-  exemplo_detalhes: JHONATAN ADN 16/02 A 20/02 - PIX
+  exemplo_detalhes: JHONATAN ADM 16/02 A 20/02 - PIX
 
 - id: R307
   when_all:
@@ -4075,7 +4075,7 @@ rules:
     forma_pagamento: '1'
   stats:
     n: 2
-  exemplo_detalhes: SUILLANA ADM 16/02 A 20/02 - PIX
+  exemplo_detalhes: JHONATAN VT 16/02 A 20/02 - PIX
 
 - id: R308
   when_all:

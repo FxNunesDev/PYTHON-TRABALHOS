@@ -1,0 +1,28 @@
+rules:
+  - id: R001
+    description: Exemplo ficticio de despesa recorrente de manutencao
+    when_all:
+      - FORNECEDOR_EXEMPLO
+      - MANUTENCAO
+    set:
+      tipo_id: "1"
+      categoria_id: "100001"
+      fornecedor_id: "200001"
+      centro_id: "300001"
+      forma_pagamento: "1"
+    stats:
+      n: 12
+
+  - id: R002
+    description: Exemplo ficticio de pagamento de software
+    when_all:
+      - SOFTWARE_EXEMPLO
+      - ASSINATURA
+    set:
+      tipo_id: "1"
+      categoria_id: "100002"
+      fornecedor_id: "200002"
+      centro_id: "300002"
+      forma_pagamento: "1"
+    stats:
+      n: 8

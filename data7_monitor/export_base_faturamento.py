@@ -88,6 +88,10 @@ def extrair_placa_do_texto(texto):
     return ""
 
 
+def normalizar_cliente(valor):
+    return limpar_texto(valor).upper()
+
+
 def to_float(valor):
     if valor is None:
         return 0.0
@@ -118,6 +122,8 @@ def enriquecer_dados(colunas, linhas):
         "placa_extraida_info",
         "placa_final",
         "origem_placa",
+        "chave_os",
+        "cliente_padronizado",
     ]
 
     for linha in linhas:
@@ -140,6 +146,10 @@ def enriquecer_dados(colunas, linhas):
         item["placa_extraida_info"] = placa_extraida
         item["placa_final"] = placa_final
         item["origem_placa"] = origem_placa
+        item["chave_os"] = str(item.get("codordemservico") or "").strip()
+        item["cliente_padronizado"] = normalizar_cliente(
+            item.get("nomecliente_os") or item.get("nome_cliente_cadastro")
+        )
 
         dados.append(item)
 
@@ -160,7 +170,7 @@ def main():
 
     try:
         print("=" * 100)
-        print("EXPORTAÇÃO BASE FATURAMENTO OS")
+        print("EXPORTAÇÃO BASE OPERACIONAL DE OS")
         print("=" * 100)
 
         cur.execute("SELECT current_database(), current_user;")
@@ -179,8 +189,8 @@ def main():
 
         salvar_csv(colunas_finais, linhas_finais, caminho_arquivo)
 
-        total_faturado = sum(to_float(item["valortotalfaturado"]) for item in dados)
-        ticket_medio = total_faturado / len(dados) if dados else 0.0
+        total_os = sum(to_float(item["valortotalfaturado"]) for item in dados)
+        ticket_medio_os = total_os / len(dados) if dados else 0.0
         qtd_com_placa = sum(1 for item in dados if item["placa_final"])
         qtd_sem_placa = len(dados) - qtd_com_placa
         qtd_placas_unicas = len({item["placa_final"] for item in dados if item["placa_final"]})
@@ -193,8 +203,8 @@ def main():
         print(f"Qtd. com placa      : {qtd_com_placa:,}".replace(",", "."))
         print(f"Qtd. sem placa      : {qtd_sem_placa:,}".replace(",", "."))
         print(f"Placas únicas       : {qtd_placas_unicas:,}".replace(",", "."))
-        print(f"Faturamento total   : R$ {formatar_moeda_br(total_faturado)}")
-        print(f"Ticket médio por OS : R$ {formatar_moeda_br(ticket_medio)}")
+        print(f"Total OS faturadas  : R$ {formatar_moeda_br(total_os)}")
+        print(f"Ticket médio por OS : R$ {formatar_moeda_br(ticket_medio_os)}")
 
         print("-" * 100)
         print("Colunas novas adicionadas no CSV:")
@@ -202,6 +212,8 @@ def main():
         print("- placa_extraida_info")
         print("- placa_final")
         print("- origem_placa")
+        print("- chave_os")
+        print("- cliente_padronizado")
 
         print("=" * 100)
         print("PROCESSO FINALIZADO")

@@ -1,0 +1,230 @@
+# Cashtrack Finance Automation
+
+Automacao em Python para importar, limpar, classificar e reconciliar transacoes OFX no Cashtrack com regras YAML, validacao antes do salvamento e trilha de diagnostico operacional.
+
+> Projeto de portfolio profissional voltado a automacao financeira, reducao de retrabalho e aumento de confiabilidade em rotinas de conciliacao.
+
+## Problema
+
+Rotinas financeiras com grande volume de transacoes bancarias costumam depender de trabalho manual para:
+
+- importar arquivos OFX no sistema financeiro;
+- limpar descricoes bancarias poluidas por textos tecnicos, documentos e sufixos de Pix;
+- identificar fornecedor, categoria, forma de pagamento e centro de custo;
+- evitar que lancamentos sejam salvos com classificacao incompleta ou incorreta;
+- revisar excecoes e ajustar regras de classificacao ao longo do tempo.
+
+Esse processo consome tempo da area financeira, aumenta a chance de erro humano e dificulta a padronizacao das analises gerenciais.
+
+## Solucao
+
+O projeto automatiza o fluxo de conciliacao no Cashtrack a partir de arquivos OFX. Ele trata as descricoes bancarias, aplica regras de classificacao em YAML, preenche os campos da tela via automacao de navegador e bloqueia o salvamento quando algum campo critico nao foi confirmado.
+
+Principais capacidades:
+
+- leitura do OFX mais recente em uma pasta de entrada;
+- limpeza de descricoes de Pix, boletos e historicos bancarios;
+- classificacao por regras declarativas em YAML;
+- automacao de login, importacao e revisao de lancamentos no Cashtrack;
+- preenchimento dos campos Tipo, Categoria, Fornecedor, Forma de pagamento e Centro de custo;
+- validacao pre-salvar para reduzir lancamentos incorretos;
+- captura de logs, evidencias e diagnosticos quando a interface muda ou algum dropdown falha;
+- coleta de casos sem regra para melhoria continua da base de classificacao.
+
+## Impacto de negocio
+
+Este projeto foi construido para resolver uma dor real de backoffice financeiro: transformar uma rotina repetitiva e sujeita a erro em um fluxo controlado, rastreavel e evolutivo.
+
+Beneficios esperados:
+
+- reducao do tempo gasto em classificacao manual de transacoes;
+- menor risco de erro em centro de custo, fornecedor e categoria;
+- padronizacao de criterios financeiros entre meses;
+- criacao de uma base de conhecimento operacional em YAML;
+- maior velocidade para fechamento, revisao e analise financeira;
+- rastreabilidade de falhas por logs e evidencias tecnicas.
+
+## Como funciona
+
+```mermaid
+flowchart LR
+    A[Arquivo OFX] --> B[Tratamento de descricoes]
+    B --> C[Importacao no Cashtrack]
+    C --> D[Leitura linha a linha]
+    D --> E[Match com regras YAML]
+    E --> F[Preenchimento automatico]
+    F --> G[Validacao pre-salvar]
+    G -->|OK| H[Lancamento salvo]
+    G -->|Falha| I[Pendencia + diagnostico]
+    I --> J[Aprendizado para novas regras]
+```
+
+## Stack
+
+| Area | Tecnologias |
+| --- | --- |
+| Linguagem | Python |
+| Automacao web | Playwright, Selenium-compatible API |
+| Dados e regras | YAML, CSV, OFX |
+| Processamento | pandas, openpyxl |
+| Configuracao | python-dotenv |
+| Diagnostico | logs, screenshots, HTML snapshots, JSON/JSONL |
+
+## Estrutura do projeto
+
+```text
+concilia_cashtrack/
+|-- engine_regras/              # Motor de limpeza, normalizacao, matching e aprendizado
+|-- rpa/                        # Automacao do fluxo web no Cashtrack
+|-- Regras/                     # Politica e regras de classificacao YAML
+|-- cashtrack_ai_operacional/   # Specs, prompts e skills para evolucao assistida por IA
+|-- requirements.txt            # Dependencias Python
+`-- README.md                   # Documentacao principal
+```
+
+Pastas operacionais como `01_EntradaOFX/`, `02_Processado/`, `03_Saidas/`, `aprendizado/` e `diagnostics/` devem existir apenas no ambiente local ou em um ambiente privado, pois podem conter dados bancarios, logs e evidencias sensiveis.
+
+## Principais modulos
+
+| Modulo | Responsabilidade |
+| --- | --- |
+| `engine_regras/tratador_ofx.py` | Le OFX, limpa `NAME`/`MEMO` e gera arquivo tratado para importacao |
+| `engine_regras/normalizacao.py` | Normaliza textos, remove documentos e sugere tokens para regras |
+| `engine_regras/matcher_regras.py` | Carrega YAML e identifica a melhor regra aplicavel |
+| `engine_regras/coletor_aprendizado.py` | Registra historico, itens sem regra e casos confirmados manualmente |
+| `rpa/playwright_cashtrack.py` | Entrada principal da automacao |
+| `rpa/selenium_cashtrack_v5.py` | Fluxo completo de login, importacao, classificacao e salvamento |
+
+## Como executar
+
+### 1. Criar ambiente virtual
+
+```bash
+python -m venv .venv
+```
+
+Windows:
+
+```bash
+.venv\Scripts\activate
+```
+
+Linux/macOS:
+
+```bash
+source .venv/bin/activate
+```
+
+### 2. Instalar dependencias
+
+```bash
+pip install -r requirements.txt
+playwright install
+```
+
+### 3. Configurar variaveis de ambiente
+
+Crie um arquivo `rpa/.env` com as credenciais e preferencias locais.
+
+```env
+CASH_EMAIL=seu_email
+CASH_SENHA=sua_senha
+CASH_DO_IMPORT_OFX=true
+CASH_BANCO=NOME_DO_BANCO
+CASH_USE_YAML_RULES=true
+CASH_RULES_YAML=C:\caminho\para\Regras\regras_auto.yaml
+CASH_MAX_LINHAS=20
+CASH_AUTO_SALVAR=true
+CASH_KEEP_BROWSER_OPEN=true
+```
+
+### 4. Executar automacao
+
+```bash
+python rpa/playwright_cashtrack.py
+```
+
+## Exemplo de regra YAML
+
+Use exemplos anonimizados para demonstracao publica. Um modelo foi criado em `Regras/regras_exemplo.yaml`:
+
+```yaml
+rules:
+  - id: R001
+    when_all:
+      - FORNECEDOR_EXEMPLO
+      - MANUTENCAO
+    set:
+      tipo_id: "1"
+      categoria_id: "100001"
+      fornecedor_id: "200001"
+      centro_id: "300001"
+      forma_pagamento: "1"
+    stats:
+      n: 12
+```
+
+## Resultados acompanhados
+
+O projeto gera evidencias para medir ganho operacional e qualidade da automacao:
+
+- quantidade de linhas avaliadas por lote;
+- quantidade de linhas classificadas e salvas automaticamente;
+- quantidade de linhas sem regra;
+- tempo medio por linha;
+- regras com maior taxa de falha;
+- divergencias entre OFX tratado e linhas exibidas no Cashtrack;
+- casos em que o salvamento foi bloqueado por falta de confirmacao.
+
+Para um portfolio ainda mais forte, recomenda-se publicar indicadores reais anonimizados, por exemplo:
+
+| Indicador | Antes | Depois |
+| --- | ---: | ---: |
+| Tempo medio por lote | preencher | preencher |
+| Linhas classificadas automaticamente | preencher | preencher |
+| Erros de classificacao revisados | preencher | preencher |
+| Itens sem regra por fechamento | preencher | preencher |
+
+## Prints
+
+Inclua imagens anonimizadas na pasta `docs/prints/`.
+
+Sugestoes de prints:
+
+| Print | O que mostrar |
+| --- | --- |
+| `01_fluxo_ofx.png` | Arquivo OFX sendo tratado/importado, sem dados bancarios reais |
+| `02_regras_yaml.png` | Exemplo de regra YAML anonimizada |
+| `03_diagnostico.png` | Resumo de execucao ou evidencia tecnica sem informacao sensivel |
+| `04_resultado.png` | Lancamento classificado com dados mascarados |
+
+## Seguranca e privacidade
+
+Nao publique:
+
+- arquivos OFX reais;
+- extratos bancarios;
+- CSVs de aprendizado com descricao, valor, conta ou fornecedor real;
+- `.env` com credenciais;
+- screenshots do Cashtrack com dados de clientes, fornecedores, bancos ou valores;
+- HTML de diagnostico capturado da aplicacao;
+- regras YAML contendo nomes reais, IDs internos ou padroes financeiros sensiveis.
+
+Para abrir o projeto no GitHub, publique somente codigo, documentacao e exemplos anonimizados.
+
+## Roadmap
+
+- adicionar testes automatizados para normalizacao e matching de regras;
+- criar `Regras/regras_exemplo.yaml` com dados ficticios;
+- separar a automacao em comandos CLI;
+- gerar relatorio consolidado por lote;
+- criar dashboard de metricas da conciliacao;
+- documentar um fluxo de homologacao antes de rodar em producao.
+
+## Autor
+
+Projeto desenvolvido por um diretor financeiro com foco em automacoes, analises SQL, dashboards e integracoes para ganho operacional e financeiro.
+
+## Aviso
+
+Este projeto automatiza uma rotina operacional em sistema de terceiros. Use com credenciais, dados e regras apenas em ambientes autorizados. Antes de publicar, anonimize dados e remova qualquer evidencia sensivel.
