@@ -151,7 +151,7 @@ def testar_join_direto_os_veiculo(cur):
 
 
 def contar_os_com_codveiculo(cur):
-    titulo("TESTE 4 - QUANTAS OS FATURADAS TÊM codveiculo PREENCHIDO?")
+    titulo("TESTE 4 - QUANTAS OS FATURADAS TÊM codveiculo PREENCHIDO")
 
     cur.execute("""
         SELECT
