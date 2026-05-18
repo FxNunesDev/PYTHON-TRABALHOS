@@ -1,4 +1,4 @@
-import streamlit as st
+﻿import streamlit as st
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
@@ -7,6 +7,18 @@ from pathlib import Path
 from datetime import datetime
 import re
 import unicodedata
+import sys
+
+ROOT_DIR = Path(__file__).resolve().parents[1]
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
+
+from db import executar_query
+from queries_data7 import (
+    QUERY_BASE_FATURAMENTO_OS,
+    QUERY_CONTAS_RECEBER_ABERTO_OFICIAL,
+    QUERY_OS_PENDENTES_FATURAMENTO,
+)
 
 st.set_page_config(page_title="Dashboard Faturamento OS - Rede Service", layout="wide")
 
@@ -23,9 +35,9 @@ def log(msg: str):
 # ======================================================
 log("Iniciando app Streamlit...")
 st.title("Painel de controle de faturamento OS")
-st.caption("Base extraída do Data7 com visão financeira, operacional e consolidada por grupo econômico")
-
-ARQUIVO_PADRAO = Path("base_faturamento_os_09-03-2026_21-00-09.csv")
+st.caption("Base operacional carregada ao vivo do PostgreSQL. Faturamento vem da emissão de notas e da operação em tempo real.")
+st.caption("AR futuro representa caixa projetado. AR vencido representa inadimplência.")
+st.caption("Visão financeira, operacional e consolidada por grupo econômico.")
 
 COLUNAS_NECESSARIAS = [
     "codordemservico",
@@ -37,9 +49,11 @@ COLUNAS_NECESSARIAS = [
     "valorproduto",
     "valortotal",
     "valortotalfaturado",
+    "placa_os",
     "nome_cliente_cadastro",
     "nomefantasia",
     "placa_final",
+    "informacoescomplementares",
 ]
 
 GRUPOS_REGRAS = [
@@ -61,6 +75,8 @@ GRUPOS_REGRAS = [
 # FUNÇÕES UTILITÁRIAS
 # ======================================================
 def formatar_brl(valor: float) -> str:
+    if valor is None or pd.isna(valor):
+        return "N/D"
     s = f"{valor:,.2f}"
     s = s.replace(",", "X").replace(".", ",").replace("X", ".")
     return f"R$ {s}"
@@ -84,6 +100,77 @@ def normalizar_nome(texto: str) -> str:
     texto = remover_acentos(texto).upper().strip()
     texto = re.sub(r"\s+", " ", texto)
     return texto
+
+
+def contar_placas_validas(serie: pd.Series) -> int:
+    placas = (
+        serie.fillna("Não informado")
+        .astype(str)
+        .str.strip()
+        .str.upper()
+        .replace({"": "NÃO INFORMADO", "NAN": "NÃO INFORMADO", "NONE": "NÃO INFORMADO"})
+    )
+    placas = placas[placas.ne("NÃO INFORMADO")]
+    return int(placas.nunique()) if not placas.empty else 0
+
+
+def contar_os_com_placa(df: pd.DataFrame) -> int:
+    if df.empty or "placa_final" not in df.columns or "codordemservico" not in df.columns:
+        return 0
+    base = df[df["placa_final"].apply(placa_valida)].copy()
+    if base.empty:
+        return 0
+    return int(base["codordemservico"].nunique())
+
+
+def calcular_ticket_medio(valor: float, quantidade: int, minimo_quantidade: int = 1):
+    if quantidade is None or quantidade < minimo_quantidade:
+        return None
+    return valor / quantidade
+
+
+def parse_data_br(texto: str):
+    try:
+        return datetime.strptime(str(texto).strip(), "%d/%m/%Y").date()
+    except Exception:
+        return None
+
+
+def normalizar_placa(valor) -> str:
+    if pd.isna(valor):
+        return ""
+    bruto = str(valor).upper().strip()
+    if bruto in {"", "NONE", "NAN", "NULL", "NÃO INFORMADO", "NAO INFORMADO", "SEM PLACA", "SEM_PLACA"}:
+        return ""
+    texto = re.sub(r"[^A-Z0-9]", "", bruto)
+    if texto in {"", "NONE", "NAN", "NULL", "000000"}:
+        return ""
+    return texto
+
+
+def extrair_placa_do_texto(texto) -> str:
+    if pd.isna(texto):
+        return ""
+
+    texto = str(texto).upper()
+    padroes = [
+        r"PLACA[:\s\-]+([A-Z]{3}[0-9][A-Z0-9][0-9]{2})",
+        r"PLACA[:\s\-]+([A-Z]{3}[0-9]{4})",
+        r"\b([A-Z]{3}[0-9][A-Z0-9][0-9]{2})\b",
+        r"\b([A-Z]{3}[0-9]{4})\b",
+    ]
+
+    for padrao in padroes:
+        m = re.search(padrao, texto)
+        if m:
+            return normalizar_placa(m.group(1))
+
+    return ""
+
+
+def placa_valida(valor) -> bool:
+    placa = normalizar_placa(valor)
+    return bool(placa) and placa not in {"SEM_PLACA", "NÃO INFORMADO"}
 
 
 def chave_mes_ano(valor):
@@ -117,18 +204,200 @@ def extrair_grupo_economico(nome_cliente: str) -> str:
     return nome_cliente
 
 
-# ======================================================
-# LEITURA / PARSE
-# ======================================================
-def carregar_csv(caminho: Path) -> pd.DataFrame:
-    log(f"Tentando carregar CSV padrão: {caminho}")
-    if not caminho.exists():
-        raise FileNotFoundError(f"Arquivo não encontrado: {caminho}")
+def normalizar_data_input(valor) -> pd.Timestamp:
+    if isinstance(valor, pd.Timestamp):
+        return valor.normalize()
+    return pd.Timestamp(valor).normalize()
 
-    df = pd.read_csv(caminho, sep=None, engine="python", encoding="utf-8")
-    log(f"CSV padrão carregado com sucesso | linhas={len(df)} | colunas={len(df.columns)}")
-    return df
 
+def extrair_coluna_valor(df: pd.DataFrame, candidatos: list[str]) -> str | None:
+    for coluna in candidatos:
+        if coluna in df.columns:
+            return coluna
+    return None
+
+
+def preparar_comparativos(
+    base_referencia: pd.DataFrame | None = None,
+    data_inicio: pd.Timestamp | None = None,
+    data_fim: pd.Timestamp | None = None,
+) -> dict:
+    os_pendentes = None
+    ar_detalhado = None
+
+    if base_referencia is not None and not base_referencia.empty:
+        col_grupo = "grupo_cliente" if "grupo_cliente" in base_referencia.columns else None
+        col_status = "status" if "status" in base_referencia.columns else None
+        col_data_fat = "datafaturamento" if "datafaturamento" in base_referencia.columns else None
+        col_valor = "valortotalfaturado" if "valortotalfaturado" in base_referencia.columns else None
+        col_os = "codordemservico" if "codordemservico" in base_referencia.columns else None
+        if all([col_grupo, col_status, col_data_fat, col_valor, col_os]):
+            base_pendentes = base_referencia[
+                (base_referencia[col_status].astype(str).str.upper().ne("F"))
+                | base_referencia[col_data_fat].isna()
+                | (pd.to_numeric(base_referencia[col_valor], errors="coerce").fillna(0) <= 0)
+            ].copy()
+            if not base_pendentes.empty:
+                base_pendentes = base_pendentes.sort_values([col_os, col_data_fat], na_position="last").drop_duplicates(subset=[col_os], keep="last")
+                base_pendentes["valor_total_num"] = pd.to_numeric(base_pendentes[col_valor], errors="coerce").fillna(0)
+                os_pendentes = base_pendentes
+        else:
+            os_pendentes = pd.DataFrame()
+
+    if os_pendentes is None:
+        try:
+            os_pendentes = executar_query(QUERY_OS_PENDENTES_FATURAMENTO)
+        except Exception as e:
+            log(f"Falha ao consultar OS pendentes: {repr(e)}")
+            os_pendentes = pd.DataFrame()
+
+    if os_pendentes is not None and not os_pendentes.empty and "codordemservico" in os_pendentes.columns:
+        ordem_cols = ["codordemservico"]
+        if "datafaturamento" in os_pendentes.columns:
+            ordem_cols.append("datafaturamento")
+        os_pendentes = os_pendentes.sort_values(ordem_cols, na_position="last").drop_duplicates(subset=["codordemservico"], keep="last")
+
+    try:
+        ar_detalhado = executar_query(QUERY_CONTAS_RECEBER_ABERTO_OFICIAL)
+    except Exception as e:
+        log(f"Falha ao consultar contas a receber: {repr(e)}")
+        ar_detalhado = pd.DataFrame()
+
+    pendentes_count = int(os_pendentes["codordemservico"].nunique()) if os_pendentes is not None and "codordemservico" in os_pendentes.columns else 0
+    os_pendentes_por_grupo = pd.DataFrame(columns=["grupo_cliente", "qtd_os_abertas", "valor_os_abertas", "clientes_abertos"])
+    if os_pendentes is not None and not os_pendentes.empty and "grupo_cliente" in os_pendentes.columns:
+        col_valor_os = extrair_coluna_valor(os_pendentes, ["valor_total_num", "valor_total_faturado", "valortotalfaturado", "valor_total"])
+        if col_valor_os is not None:
+            os_pendentes["valor_total_num"] = pd.to_numeric(os_pendentes[col_valor_os], errors="coerce").fillna(0)
+            os_pendentes_por_grupo = (
+                os_pendentes.groupby("grupo_cliente", dropna=False, as_index=False)
+                .agg(
+                    qtd_os_abertas=("codordemservico", "nunique"),
+                    valor_os_abertas=("valor_total_num", "sum"),
+                    clientes_abertos=("codcliente", "nunique"),
+                )
+                .sort_values("valor_os_abertas", ascending=False)
+            )
+
+    inadimplencia_count = 0
+    inadimplencia_total = None
+    inadimplencia_por_grupo = pd.DataFrame(columns=["grupo_cliente", "qtd_titulos_vencidos", "valor_inadimplencia", "clientes_ar"])
+    if ar_detalhado is not None and not ar_detalhado.empty:
+        col_cliente_ar = extrair_coluna_valor(ar_detalhado, ["cliente", "nome_cliente_cadastro", "nomefantasia"])
+        col_valor_ar = extrair_coluna_valor(ar_detalhado, ["valor_saldo_receber", "valor_aberto", "saldoreceber", "valor"])
+        if col_cliente_ar is not None and col_valor_ar is not None:
+            ar_detalhado = ar_detalhado.copy()
+            ar_detalhado["valor_num"] = pd.to_numeric(ar_detalhado[col_valor_ar], errors="coerce").fillna(0)
+            ar_detalhado["cliente_norm"] = ar_detalhado[col_cliente_ar].apply(normalizar_nome)
+            inadimplencia_count = int(ar_detalhado["codcontareceber"].nunique()) if "codcontareceber" in ar_detalhado.columns else len(ar_detalhado)
+            inadimplencia_total = float(ar_detalhado["valor_num"].sum())
+            if base_referencia is not None and {"cliente_nome", "grupo_cliente"}.issubset(base_referencia.columns):
+                mapa_clientes = base_referencia[["cliente_nome", "grupo_cliente"]].drop_duplicates().copy()
+                mapa_clientes["cliente_norm"] = mapa_clientes["cliente_nome"].apply(normalizar_nome)
+                ar_detalhado = ar_detalhado.merge(
+                    mapa_clientes[["cliente_norm", "grupo_cliente"]],
+                    on="cliente_norm",
+                    how="left",
+                )
+            if "grupo_cliente" not in ar_detalhado.columns:
+                ar_detalhado["grupo_cliente"] = "SEM_GRUPO"
+            ar_detalhado["grupo_cliente"] = ar_detalhado["grupo_cliente"].fillna("SEM_GRUPO")
+            inadimplencia_por_grupo = (
+                ar_detalhado.groupby("grupo_cliente", dropna=False, as_index=False)
+                .agg(
+                    qtd_titulos_vencidos=("valor_num", "size"),
+                    valor_inadimplencia=("valor_num", "sum"),
+                    clientes_ar=("cliente_norm", "nunique"),
+                )
+                .sort_values("valor_inadimplencia", ascending=False)
+            )
+
+    return {
+        "pendentes_count": pendentes_count,
+        "os_pendentes_por_grupo": os_pendentes_por_grupo,
+        "inadimplencia_count": inadimplencia_count,
+        "inadimplencia_total": inadimplencia_total,
+        "inadimplencia_por_grupo": inadimplencia_por_grupo,
+    }
+
+
+def resumir_por_periodo(base: pd.DataFrame, granularidade: str) -> pd.DataFrame:
+    df = base.copy()
+    df = df[df["data_base"].notna()].copy()
+    if df.empty:
+        return pd.DataFrame(columns=["periodo", "faturamento", "valor_servico", "valor_produto", "qtd_os", "ticket_medio", "ordem"])
+
+    if granularidade == "Diário":
+        df["periodo"] = df["data_base"].dt.strftime("%d/%m/%Y")
+        df["ordem"] = df["data_base"].dt.floor("D")
+    elif granularidade == "Semanal":
+        semana_inicio = df["data_base"].dt.normalize() - pd.to_timedelta(df["data_base"].dt.weekday, unit="D")
+        semana_fim = semana_inicio + pd.Timedelta(days=6)
+        df["periodo"] = semana_inicio.dt.strftime("%d/%m") + " a " + semana_fim.dt.strftime("%d/%m")
+        df["ordem"] = semana_inicio
+    elif granularidade == "Mensal":
+        df["periodo"] = df["data_base"].dt.strftime("%m/%Y")
+        df["ordem"] = df["data_base"].dt.year.astype(int) * 100 + df["data_base"].dt.month.astype(int)
+    elif granularidade == "Trimestral":
+        ano = df["data_base"].dt.year.astype(int)
+        trimestre = df["data_base"].dt.quarter.astype(int)
+        df["periodo"] = ano.astype(str) + "-T" + trimestre.astype(str)
+        df["ordem"] = ano * 10 + trimestre
+    elif granularidade == "Anual":
+        df["periodo"] = df["data_base"].dt.year.astype(str)
+        df["ordem"] = df["data_base"].dt.year.astype(int)
+    else:
+        df["periodo"] = df["data_base"].dt.strftime("%m/%Y")
+        df["ordem"] = df["data_base"].dt.year.astype(int) * 100 + df["data_base"].dt.month.astype(int)
+
+    resumo = (
+        df.groupby(["periodo", "ordem"], as_index=False)
+        .agg(
+            faturamento=("valortotalfaturado", "sum"),
+            valor_servico=("valorservico", "sum"),
+            valor_produto=("valorproduto", "sum"),
+            qtd_os=("codordemservico", "nunique"),
+        )
+        .sort_values("ordem")
+    )
+    resumo["ticket_medio"] = resumo.apply(lambda row: calcular_ticket_medio(float(row["faturamento"]), int(row["qtd_os"]), 1), axis=1)
+    return resumo
+
+
+def resumir_grupos_operacionais(base: pd.DataFrame) -> pd.DataFrame:
+    if base.empty:
+        return pd.DataFrame(
+            columns=[
+                "grupo_cliente",
+                "faturamento",
+                "qtd_os",
+                "clientes",
+                "placas_unicas",
+                "qtd_os_com_placa",
+                "cobertura_placa_pct",
+                "ticket_medio_os",
+                "ticket_medio_placa",
+            ]
+        )
+
+    resumo = (
+        base.groupby("grupo_cliente", dropna=False, as_index=False)
+        .agg(
+            faturamento=("valortotalfaturado", "sum"),
+            qtd_os=("codordemservico", "nunique"),
+            clientes=("cliente_nome", "nunique"),
+            placas_unicas=("placa_final", contar_placas_validas),
+        )
+        .sort_values("faturamento", ascending=False)
+    )
+    resumo["ticket_medio_os"] = resumo.apply(lambda row: calcular_ticket_medio(float(row["faturamento"]), int(row["qtd_os"]), 1), axis=1)
+    resumo["qtd_os_com_placa"] = base.groupby("grupo_cliente", dropna=False).apply(contar_os_com_placa).reindex(resumo["grupo_cliente"]).values
+    resumo["cobertura_placa_pct"] = resumo.apply(
+        lambda row: (float(row["qtd_os_com_placa"]) / float(row["qtd_os"]) * 100) if float(row["qtd_os"]) else 0.0,
+        axis=1,
+    )
+    resumo["ticket_medio_placa"] = resumo.apply(lambda row: calcular_ticket_medio(float(row["faturamento"]), int(row["qtd_os_com_placa"]), 1), axis=1)
+    return resumo
 
 
 def converter_coluna_data(base: pd.DataFrame, bruto: pd.DataFrame, col_data: str) -> pd.DataFrame:
@@ -259,10 +528,21 @@ def preparar_base(df: pd.DataFrame) -> pd.DataFrame:
     for col_num in ["valorservico", "valorproduto", "valortotal", "valortotalfaturado"]:
         base = converter_coluna_valor(base, col_num)
 
-    for col_txt in ["status", "nome_cliente_cadastro", "nomefantasia", "placa_final"]:
+    for col_txt in ["status", "nome_cliente_cadastro", "nomefantasia", "placa_final", "placa_os", "informacoescomplementares"]:
         log(f"Tratando coluna texto: {col_txt}")
         base[col_txt] = limpar_texto(base[col_txt])
         log(f"{col_txt} | distintos={base[col_txt].nunique()}")
+
+    log("Extraindo placa válida da OS...")
+    base["placa_os"] = base["placa_os"].apply(normalizar_placa)
+    base["placa_extraida_info"] = base["informacoescomplementares"].apply(extrair_placa_do_texto)
+    base["placa_final"] = base["placa_os"]
+    mascara_placa_final = base["placa_final"].eq("")
+    base.loc[mascara_placa_final, "placa_final"] = base.loc[mascara_placa_final, "placa_extraida_info"]
+    base["placa_final"] = base["placa_final"].apply(normalizar_placa)
+    base["origem_placa"] = "placa_os"
+    base.loc[base["placa_os"].eq(""), "origem_placa"] = "informacoescomplementares"
+    base.loc[base["placa_final"].eq(""), "origem_placa"] = "sem_placa"
 
     log("Montando data_base...")
     base["data_base"] = base["datafaturamento"]
@@ -300,7 +580,7 @@ def preparar_base(df: pd.DataFrame) -> pd.DataFrame:
         for fantasia, cadastro in zip(base["nomefantasia"], base["nome_cliente_cadastro"])
     ]
     base["grupo_cliente"] = base["cliente_nome"].apply(extrair_grupo_economico)
-    base["tem_placa"] = base["placa_final"].apply(lambda x: "Com placa" if x != "Não informado" else "Sem placa")
+    base["tem_placa"] = base["placa_final"].apply(lambda x: "Com placa" if placa_valida(x) else "Sem placa")
     base["os_unica"] = 1
 
     log(
@@ -318,17 +598,11 @@ def preparar_base(df: pd.DataFrame) -> pd.DataFrame:
     return base
 
 
-@st.cache_data
-def carregar_dados(uploaded_file):
-    log("Entrou em carregar_dados()")
-    if uploaded_file is not None:
-        log(f"Arquivo enviado pelo usuário: {uploaded_file.name}")
-        df = pd.read_csv(uploaded_file, sep=None, engine="python")
-        log(f"Upload lido com sucesso | linhas={len(df)} | colunas={len(df.columns)}")
-        return preparar_base(df)
-
-    log("Nenhum upload detectado, usando arquivo padrão.")
-    df = carregar_csv(ARQUIVO_PADRAO)
+@st.cache_data(ttl=120)
+def carregar_dados_postgres() -> pd.DataFrame:
+    log("Consultando base operacional diretamente no PostgreSQL...")
+    df = executar_query(QUERY_BASE_FATURAMENTO_OS)
+    log(f"Base do PostgreSQL carregada com sucesso | linhas={len(df)} | colunas={len(df.columns)}")
     return preparar_base(df)
 
 
@@ -337,10 +611,15 @@ def carregar_dados(uploaded_file):
 # ======================================================
 log("Montando sidebar...")
 st.sidebar.header("Filtros")
-upload = st.sidebar.file_uploader("Envie um CSV atualizado", type=["csv"])
+
+if st.sidebar.button("Atualizar dados do PostgreSQL"):
+    st.cache_data.clear()
+    st.rerun()
+
+st.sidebar.caption("Fonte ao vivo: PostgreSQL / dbo.vw_dashboard_faturamento_os")
 
 try:
-    base = carregar_dados(upload)
+    base = carregar_dados_postgres()
 except Exception as e:
     log(f"Erro ao carregar base: {repr(e)}")
     st.error(f"Erro ao carregar a base: {e}")
@@ -348,418 +627,465 @@ except Exception as e:
 
 log("Calculando opções de filtros...")
 
-anos = sorted(base["ano"].dropna().unique().tolist())
-log(f"Anos disponíveis: {anos}")
-anos_padrao = [max(anos)] if anos else []
-log(f"Anos padrão: {anos_padrao}")
+data_min_base = base["data_base"].min().date()
+data_max_base = base["data_base"].max().date()
+hoje = datetime.now().date()
+data_inicio_padrao = max(data_min_base, hoje.replace(day=1))
+data_fim_padrao = data_max_base
+if data_inicio_padrao > data_fim_padrao:
+    data_inicio_padrao = data_min_base
+log(f"Intervalo padrão da base: {data_inicio_padrao} a {data_fim_padrao}")
 
-if "filtro_anos" not in st.session_state:
-    st.session_state["filtro_anos"] = anos_padrao.copy()
+if "filtro_data_inicio_txt" not in st.session_state:
+    st.session_state["filtro_data_inicio_txt"] = data_inicio_padrao.strftime("%d/%m/%Y")
+if "filtro_data_fim_txt" not in st.session_state:
+    st.session_state["filtro_data_fim_txt"] = data_fim_padrao.strftime("%d/%m/%Y")
 
-anos_sel = st.sidebar.multiselect("Ano", anos, key="filtro_anos")
-log(f"Anos selecionados no filtro: {anos_sel}")
-if not anos_sel:
-    anos_sel = anos.copy()
-    log(f"Nenhum ano selecionado. Assumindo todos os anos: {anos_sel}")
+data_inicio_txt = st.sidebar.text_input("Data inicial", value=st.session_state["filtro_data_inicio_txt"], placeholder="dd/mm/aaaa")
+data_fim_txt = st.sidebar.text_input("Data final", value=st.session_state["filtro_data_fim_txt"], placeholder="dd/mm/aaaa")
+st.sidebar.caption("Ex.: 01/04 a 05/04, 01/03 a 31/03, 01/02 a 15/03")
+data_inicio_sel = parse_data_br(data_inicio_txt)
+data_fim_sel = parse_data_br(data_fim_txt)
+if data_inicio_sel is None or data_fim_sel is None:
+    st.sidebar.error("Use o formato dd/mm/aaaa nas duas datas.")
+    st.stop()
+if data_inicio_sel > data_fim_sel:
+    st.sidebar.error("A data inicial não pode ser maior que a data final.")
+    st.stop()
 
-meses = sorted(base.loc[base["ano"].isin(anos_sel), "mes_nome"].dropna().unique().tolist(), key=chave_mes_ano)
-log(f"Meses disponíveis conforme anos selecionados: {meses}")
+st.session_state["filtro_data_inicio_txt"] = data_inicio_sel.strftime("%d/%m/%Y")
+st.session_state["filtro_data_fim_txt"] = data_fim_sel.strftime("%d/%m/%Y")
+log(f"Período selecionado para análise: {data_inicio_sel} a {data_fim_sel}")
 
-anos_assinatura = tuple(sorted(anos_sel))
-meses_atuais_estado = st.session_state.get("filtro_meses", [])
-meses_atuais_validos = [m for m in meses_atuais_estado if m in meses]
-anos_assinatura_anterior = tuple(st.session_state.get("_anos_assinatura_meses", ()))
-
-log(f"Assinatura atual dos anos: {anos_assinatura}")
-log(f"Assinatura anterior dos anos: {anos_assinatura_anterior}")
-log(f"Meses atuais no session_state: {meses_atuais_estado}")
-log(f"Meses atuais válidos no session_state: {meses_atuais_validos}")
-
-if anos_assinatura != anos_assinatura_anterior:
-    st.session_state["filtro_meses"] = meses.copy()
-    st.session_state["_anos_assinatura_meses"] = anos_assinatura
-    log("Anos mudaram. Session_state de meses resetado para todos os meses disponíveis do novo conjunto de anos.")
-else:
-    if meses_atuais_estado != meses_atuais_validos:
-        st.session_state["filtro_meses"] = meses_atuais_validos
-        log("Session_state de meses saneado para remover meses inválidos.")
-    elif "filtro_meses" not in st.session_state:
-        st.session_state["filtro_meses"] = meses.copy()
-        log("Session_state de meses não existia. Inicializado com todos os meses disponíveis.")
-
-if not st.session_state.get("filtro_meses"):
-    st.session_state["filtro_meses"] = meses.copy()
-    log("Session_state de meses estava vazio. Recarregado com todos os meses disponíveis.")
-
-meses_sel = st.sidebar.multiselect("Mês", meses, key="filtro_meses")
-log(f"Meses selecionados no filtro: {meses_sel}")
-if not meses_sel:
-    meses_sel = meses.copy()
-    st.session_state["filtro_meses"] = meses.copy()
-    log(f"Nenhum mês selecionado. Assumindo todos os meses disponíveis: {meses_sel}")
-
-base_filtro_inicial = base[base["ano"].isin(anos_sel) & base["mes_nome"].isin(meses_sel)].copy()
+base_periodo = base[(base["data_base"].dt.date >= data_inicio_sel) & (base["data_base"].dt.date <= data_fim_sel)].copy()
+log(f"Base inicial do período selecionado | linhas={len(base_periodo)}")
 
 # Grupo econômico
-lista_grupos = sorted(base_filtro_inicial["grupo_cliente"].dropna().unique().tolist())
+lista_grupos = sorted(base_periodo["grupo_cliente"].dropna().unique().tolist())
+grupos_display = ["Todos os grupos"] + lista_grupos if lista_grupos else ["Todos os grupos"]
 if "filtro_grupos" not in st.session_state:
-    st.session_state["filtro_grupos"] = lista_grupos.copy()
+    st.session_state["filtro_grupos"] = "Todos os grupos"
+if st.session_state["filtro_grupos"] not in grupos_display:
+    st.session_state["filtro_grupos"] = "Todos os grupos"
 
-# saneamento
-st.session_state["filtro_grupos"] = [g for g in st.session_state.get("filtro_grupos", []) if g in lista_grupos]
-if not st.session_state["filtro_grupos"]:
-    st.session_state["filtro_grupos"] = lista_grupos.copy()
+grupo_foco = st.sidebar.selectbox("Grupo em foco", grupos_display, key="filtro_grupos")
+log(f"Grupo em foco selecionado={grupo_foco}")
 
-grupos_sel = st.sidebar.multiselect("Grupo econômico", lista_grupos, key="filtro_grupos")
-log(f"Grupos disponíveis={len(lista_grupos)} | selecionados={len(grupos_sel)}")
-if not grupos_sel:
-    grupos_sel = lista_grupos.copy()
-    st.session_state["filtro_grupos"] = lista_grupos.copy()
-    log("Nenhum grupo selecionado. Assumindo todos.")
-
-base_pos_grupo = base_filtro_inicial[base_filtro_inicial["grupo_cliente"].isin(grupos_sel)].copy()
+base_grupo = base_periodo.copy()
+if grupo_foco == "Todos os grupos":
+    base_grupo_foco = base_periodo.copy()
+else:
+    base_grupo_foco = base_periodo[base_periodo["grupo_cliente"] == grupo_foco].copy()
 
 # Cliente específico dentro do grupo
-lista_clientes = sorted(base_pos_grupo["cliente_nome"].dropna().unique().tolist())
+lista_clientes = sorted(base_grupo_foco["cliente_nome"].dropna().unique().tolist())
 if "filtro_clientes" not in st.session_state:
-    st.session_state["filtro_clientes"] = lista_clientes.copy()
+    st.session_state["filtro_clientes"] = "Todos os clientes"
+opcoes_clientes = ["Todos os clientes"] + lista_clientes
+if st.session_state["filtro_clientes"] not in opcoes_clientes:
+    st.session_state["filtro_clientes"] = "Todos os clientes"
 
-clientes_estado_validos = [c for c in st.session_state.get("filtro_clientes", []) if c in lista_clientes]
-if clientes_estado_validos != st.session_state.get("filtro_clientes", []):
-    st.session_state["filtro_clientes"] = clientes_estado_validos
-if not st.session_state.get("filtro_clientes"):
-    st.session_state["filtro_clientes"] = lista_clientes.copy()
+cliente_sel = st.sidebar.selectbox("Cliente em foco", opcoes_clientes, key="filtro_clientes")
+log(f"Cliente selecionado={cliente_sel}")
 
-clientes_sel = st.sidebar.multiselect("Cliente específico", lista_clientes, key="filtro_clientes")
-log(f"Clientes específicos disponíveis={len(lista_clientes)} | selecionados={len(clientes_sel)}")
-if not clientes_sel:
-    clientes_sel = lista_clientes.copy()
-    st.session_state["filtro_clientes"] = lista_clientes.copy()
-    log("Nenhum cliente específico selecionado. Assumindo todos do grupo.")
+status_map = {
+    "A": "Em aberto",
+    "C": "Cancelada",
+    "F": "Faturada/fechada",
+}
+status_label_map_inv = {v: k for k, v in status_map.items()}
+status_options = ["Todas as situações"] + list(status_map.values())
+if "filtro_status" not in st.session_state:
+    st.session_state["filtro_status"] = "Todas as situações"
+if st.session_state["filtro_status"] not in status_options:
+    st.session_state["filtro_status"] = "Todas as situações"
+status_sel = st.sidebar.selectbox("Situação da OS", status_options, key="filtro_status")
+log(f"Situação da OS selecionada={status_sel}")
 
-status = sorted(base["status"].dropna().unique().tolist())
-status_sel = st.sidebar.multiselect("Status", status, default=status)
-log(f"Status disponíveis={len(status)} | selecionados={len(status_sel)}")
-if not status_sel:
-    status_sel = status.copy()
-    log("Nenhum status selecionado. Assumindo todos.")
-
-placas_opcoes = sorted(base["tem_placa"].dropna().unique().tolist())
-placa_sel = st.sidebar.multiselect("Situação da placa", placas_opcoes, default=placas_opcoes)
-log(f"Situação da placa disponíveis={placas_opcoes} | selecionadas={placa_sel}")
-if not placa_sel:
-    placa_sel = placas_opcoes.copy()
-    log("Nenhuma situação de placa selecionada. Assumindo todas.")
+placa_options = ["Todas as condições", "Com placa", "Sem placa"]
+if "filtro_placa" not in st.session_state:
+    st.session_state["filtro_placa"] = "Todas as condições"
+if st.session_state["filtro_placa"] not in placa_options:
+    st.session_state["filtro_placa"] = "Todas as condições"
+placa_sel = st.sidebar.selectbox("Cobertura de placa", placa_options, key="filtro_placa")
+log(f"Cobertura de placa selecionada={placa_sel}")
 
 log("Aplicando filtros na base...")
-base_f = base[
-    base["ano"].isin(anos_sel)
-    & base["mes_nome"].isin(meses_sel)
-    & base["grupo_cliente"].isin(grupos_sel)
-    & base["cliente_nome"].isin(clientes_sel)
-    & base["status"].isin(status_sel)
-    & base["tem_placa"].isin(placa_sel)
-].copy()
+if cliente_sel != "Todos os clientes":
+    mascara_cliente = base_grupo_foco["cliente_nome"].eq(cliente_sel)
+else:
+    mascara_cliente = pd.Series(True, index=base_grupo_foco.index)
+
+if status_sel == "Todas as situações":
+    mascara_status = pd.Series(True, index=base_grupo_foco.index)
+else:
+    mascara_status = base_grupo_foco["status"].eq(status_label_map_inv[status_sel])
+
+if placa_sel == "Todas as condições":
+    mascara_placa = pd.Series(True, index=base_grupo_foco.index)
+else:
+    mascara_placa = base_grupo_foco["tem_placa"].eq(placa_sel)
+
+base_f = base_grupo_foco[mascara_cliente & mascara_status & mascara_placa].copy()
 log(f"Base filtrada | linhas={len(base_f)}")
 
 if base_f.empty:
-    st.warning("Nenhum registro encontrado com os filtros selecionados.")
-    st.stop()
+    st.warning("Nenhum registro encontrado com os filtros selecionados. Vou usar a base do grupo em foco.")
+    base_f = base_grupo_foco.copy()
 
 # ======================================================
 # KPIs
 # ======================================================
 log("Calculando KPIs...")
-faturamento_total = base_f["valortotalfaturado"].sum()
-qtd_os = base_f["codordemservico"].nunique()
-grupos_ativos = base_f["grupo_cliente"].nunique()
-clientes_ativos = base_f["cliente_nome"].nunique()
-placas_ativas = base_f.loc[base_f["placa_final"] != "Não informado", "placa_final"].nunique()
+comparativos = preparar_comparativos(base, pd.Timestamp(data_inicio_sel), pd.Timestamp(data_fim_sel))
+resumo_grupos = resumir_grupos_operacionais(base_grupo)
+
+if not comparativos["os_pendentes_por_grupo"].empty:
+    resumo_grupos = resumo_grupos.merge(
+        comparativos["os_pendentes_por_grupo"][["grupo_cliente", "qtd_os_abertas", "valor_os_abertas", "clientes_abertos"]],
+        on="grupo_cliente",
+        how="left",
+    )
+else:
+    resumo_grupos["qtd_os_abertas"] = pd.NA
+    resumo_grupos["valor_os_abertas"] = pd.NA
+    resumo_grupos["clientes_abertos"] = pd.NA
+
+if not comparativos["inadimplencia_por_grupo"].empty:
+    resumo_grupos = resumo_grupos.merge(
+        comparativos["inadimplencia_por_grupo"][["grupo_cliente", "qtd_titulos_vencidos", "valor_inadimplencia", "clientes_ar"]],
+        on="grupo_cliente",
+        how="left",
+    )
+else:
+    resumo_grupos["qtd_titulos_vencidos"] = pd.NA
+    resumo_grupos["valor_inadimplencia"] = pd.NA
+    resumo_grupos["clientes_ar"] = pd.NA
+
+for col in ["qtd_os_abertas", "valor_os_abertas", "clientes_abertos", "qtd_titulos_vencidos", "valor_inadimplencia", "clientes_ar"]:
+    if col in resumo_grupos.columns:
+        resumo_grupos[col] = pd.to_numeric(resumo_grupos[col], errors="coerce").fillna(0)
+
+resumo_grupos["risco_total"] = resumo_grupos["valor_os_abertas"] + resumo_grupos["valor_inadimplencia"]
+resumo_grupos["risco_pct"] = resumo_grupos.apply(
+    lambda row: (float(row["risco_total"]) / float(row["faturamento"]) * 100) if float(row["faturamento"]) else 0.0,
+    axis=1,
+)
+resumo_grupos = resumo_grupos.sort_values("faturamento", ascending=False)
+
+if grupo_foco == "Todos os grupos":
+    grupo_foco_df = pd.DataFrame(
+        [
+            {
+                "grupo_cliente": "Todos os grupos",
+                "qtd_os": int(base_grupo_foco["codordemservico"].nunique()),
+                "valor_inadimplencia": float(resumo_grupos["valor_inadimplencia"].sum()),
+                "qtd_os_abertas": int(resumo_grupos["qtd_os_abertas"].sum()),
+                "valor_os_abertas": float(resumo_grupos["valor_os_abertas"].sum()),
+                "risco_total": float(resumo_grupos["risco_total"].sum()),
+            }
+        ]
+    )
+else:
+    grupo_foco_df = resumo_grupos[resumo_grupos["grupo_cliente"] == grupo_foco].copy()
+grupo_foco_operacional = base_f.copy()
+grupo_foco_abertas = base_f[
+    (
+        base_f["status"].astype(str).str.upper().ne("F")
+        | base_f["datafaturamento"].isna()
+        | (base_f["valortotalfaturado"] <= 0)
+    )
+].copy()
+if not grupo_foco_abertas.empty:
+    grupo_foco_abertas = grupo_foco_abertas.sort_values(["codordemservico", "data_base"], na_position="last").drop_duplicates(subset=["codordemservico"], keep="last")
+
+faturamento_total = grupo_foco_operacional["valortotalfaturado"].sum()
+qtd_os = grupo_foco_operacional["codordemservico"].nunique()
+grupos_ativos = base_grupo_foco["grupo_cliente"].nunique()
+clientes_ativos = grupo_foco_operacional["cliente_nome"].nunique()
+placas_ativas = contar_placas_validas(grupo_foco_operacional["placa_final"])
+os_com_placa = contar_os_com_placa(grupo_foco_operacional)
 ticket_medio_os = faturamento_total / qtd_os if qtd_os else 0
+ticket_medio_placa = faturamento_total / os_com_placa if os_com_placa else None
+os_abertas_mes = int(grupo_foco_abertas["codordemservico"].nunique()) if not grupo_foco_abertas.empty else 0
+valor_os_abertas = float(grupo_foco_abertas["valortotalfaturado"].sum()) if not grupo_foco_abertas.empty else 0.0
+valor_inadimplencia_grupo = float(grupo_foco_df["valor_inadimplencia"].head(1).iloc[0]) if not grupo_foco_df.empty else 0.0
+valor_os_abertas_pct = (valor_os_abertas / faturamento_total * 100) if faturamento_total else 0
+valor_inadimplencia_pct = (valor_inadimplencia_grupo / faturamento_total * 100) if faturamento_total else 0
+risco_total_pct = ((valor_os_abertas + valor_inadimplencia_grupo) / faturamento_total * 100) if faturamento_total else 0
 
 log(
     f"KPIs | faturamento_total={faturamento_total} | qtd_os={qtd_os} | grupos_ativos={grupos_ativos} | "
-    f"clientes_ativos={clientes_ativos} | placas_ativas={placas_ativas} | ticket_medio_os={ticket_medio_os}"
+    f"clientes_ativos={clientes_ativos} | placas_ativas={placas_ativas} | os_com_placa={os_com_placa} | ticket_medio_os={ticket_medio_os} | "
+    f"ticket_medio_placa={ticket_medio_placa} | grupo_foco={grupo_foco} | os_abertas_mes={os_abertas_mes} | "
+    f"valor_os_abertas={valor_os_abertas} | valor_inadimplencia_grupo={valor_inadimplencia_grupo}"
 )
 
 c1, c2, c3, c4, c5, c6 = st.columns(6)
-c1.metric("Faturamento total", formatar_brl(faturamento_total))
-c2.metric("Qtd. OS", f"{qtd_os:,}".replace(",", "."))
-c3.metric("Ticket médio OS", formatar_brl(ticket_medio_os))
-c4.metric("Grupos ativos", f"{grupos_ativos:,}".replace(",", "."))
-c5.metric("Clientes ativos", f"{clientes_ativos:,}".replace(",", "."))
-c6.metric("Placas ativas", f"{placas_ativas:,}".replace(",", "."))
+c1.metric("Faturamento do grupo", formatar_brl(faturamento_total))
+c2.metric("Ticket médio / OS", formatar_brl(ticket_medio_os))
+c3.metric("Ticket médio / placa", formatar_brl(ticket_medio_placa) if ticket_medio_placa is not None else "N/D")
+c4.metric("OS do foco", f"{qtd_os:,}".replace(",", "."))
+c5.metric("OS em aberto", f"{os_abertas_mes:,}".replace(",", ".") + f" | {formatar_brl(valor_os_abertas)}")
+c6.metric("Inadimplência", formatar_brl(valor_inadimplencia_grupo) + f" ({valor_inadimplencia_pct:.1f}%)")
+
+st.caption(
+    f"OS pendentes no período: {comparativos['pendentes_count']:,}".replace(",", ".")
+    + " | "
+    + f"AR vencido: {comparativos['inadimplencia_count']} títulos"
+)
+st.caption(
+    f"Ticket por placa usa a base de OS com placa no período. Cobertura de placa no grupo foco: {os_com_placa}/{qtd_os} OS ({(os_com_placa / qtd_os * 100) if qtd_os else 0:.1f}%). "
+    f"Risco total: {formatar_brl(valor_os_abertas + valor_inadimplencia_grupo)} ({risco_total_pct:.1f}% do faturamento)."
+)
 
 # ======================================================
 # GRÁFICOS PRINCIPAIS
 # ======================================================
 log("Montando gráficos principais...")
-col1, col2 = st.columns((2, 1))
+st.subheader(f"Grupo em foco: {grupo_foco}")
+base_ticket_sel = st.selectbox("Base do ticket", ["OS", "Placa"], index=0)
+st.caption("Os indicadores abaixo seguem o grupo selecionado. O gráfico alterna o ticket por OS ou por placa.")
+st.caption(f"Período selecionado: {data_inicio_sel:%d/%m/%Y} a {data_fim_sel:%d/%m/%Y}")
 
-with col1:
-    serie_fat = base_f.groupby("data_dia", as_index=False)["valortotalfaturado"].sum().sort_values("data_dia")
-    log(f"Série faturamento por dia | linhas={len(serie_fat)}")
-    fig_fat_tempo = px.line(
-        serie_fat,
-        x="data_dia",
-        y="valortotalfaturado",
-        title="Faturamento por dia",
-        markers=True,
+top_cards = resumo_grupos.head(4)
+if not top_cards.empty:
+    st.markdown("#### Grupos em destaque")
+    cols_cards = st.columns(len(top_cards))
+    paleta_cards = ["#62d2a2", "#4fa3ff", "#ffb547", "#b47cff"]
+    for idx, (col, (_, row)) in enumerate(zip(cols_cards, top_cards.iterrows())):
+        with col:
+            cor = paleta_cards[idx % len(paleta_cards)]
+            st.markdown(
+                f"""
+                <div style="
+                    background:#11141b;
+                    border:1px solid #2a303d;
+                    border-radius:14px;
+                    padding:14px 14px 12px 14px;
+                    min-height:122px;
+                    box-shadow:0 0 0 1px rgba(255,255,255,0.02) inset;">
+                    <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
+                        <div style="width:14px;height:14px;border-radius:4px;background:{cor};"></div>
+                        <div style="color:#e8edf7;font-weight:700;font-size:14px;line-height:1.1;">{row["grupo_cliente"]}</div>
+                    </div>
+                    <div style="color:#8ea0bb;font-size:12px;margin-bottom:4px;">Faturamento</div>
+                    <div style="color:#ffffff;font-size:26px;font-weight:800;line-height:1.05;">{formatar_brl(float(row["faturamento"]))}</div>
+                    <div style="color:#a7b3c7;font-size:12px;margin-top:8px;">
+                        OS {int(row["qtd_os"])} | OS c/ placa {int(row["qtd_os_com_placa"])} | Cobertura {float(row["cobertura_placa_pct"]):.1f}%
+                    </div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+
+st.markdown("#### Ranking por grupo")
+rank_exec = resumo_grupos[
+    [
+        "grupo_cliente",
+        "faturamento",
+        "ticket_medio_os",
+        "ticket_medio_placa",
+        "qtd_os",
+        "qtd_os_com_placa",
+        "cobertura_placa_pct",
+        "qtd_os_abertas",
+        "valor_os_abertas",
+        "valor_inadimplencia",
+        "risco_total",
+        "risco_pct",
+    ]
+].copy()
+for col in [
+    "faturamento",
+    "ticket_medio_os",
+    "ticket_medio_placa",
+    "valor_os_abertas",
+    "valor_inadimplencia",
+    "risco_total",
+]:
+    rank_exec[col] = rank_exec[col].map(formatar_brl)
+for col in ["cobertura_placa_pct", "risco_pct"]:
+    rank_exec[col] = rank_exec[col].apply(lambda v: "N/D" if pd.isna(v) else f"{float(v):.1f}%")
+rank_exec["qtd_os"] = rank_exec["qtd_os"].astype(int)
+rank_exec["qtd_os_com_placa"] = rank_exec["qtd_os_com_placa"].astype(int)
+rank_exec["qtd_os_abertas"] = rank_exec["qtd_os_abertas"].astype(int)
+st.dataframe(rank_exec.head(10), width="stretch", hide_index=True)
+st.caption("Ticket por placa usa OS com placa no período. Risco total = OS abertas + inadimplência vencida. Risco % mostra quanto isso representa do faturamento.")
+
+grupo_foco_operacional = base_grupo_foco.copy()
+grupo_foco_historico = base_f.copy()
+
+serie_dia = (
+    grupo_foco_operacional.groupby("data_dia", as_index=False)
+    .agg(
+        faturamento=("valortotalfaturado", "sum"),
+        qtd_os=("codordemservico", "nunique"),
+    qtd_placas=("placa_final", contar_placas_validas),
+    qtd_os_com_placa=("placa_final", lambda s: int(s.apply(placa_valida).sum())),
     )
-    fig_fat_tempo.update_layout(yaxis_title="Faturamento", xaxis_title="Data")
-    st.plotly_chart(fig_fat_tempo, width="stretch")
-
-with col2:
-    top_grupos = (
-        base_f.groupby("grupo_cliente", as_index=False)["valortotalfaturado"]
-        .sum()
-        .sort_values("valortotalfaturado", ascending=False)
-        .head(10)
+    .sort_values("data_dia")
+)
+serie_dia["ticket_medio_os"] = serie_dia.apply(lambda row: calcular_ticket_medio(float(row["faturamento"]), int(row["qtd_os"]), 1), axis=1)
+serie_dia["ticket_medio_placa"] = serie_dia.apply(lambda row: calcular_ticket_medio(float(row["faturamento"]), int(row["qtd_os_com_placa"]), 1), axis=1)
+ticket_coluna = "ticket_medio_os" if base_ticket_sel == "OS" else "ticket_medio_placa"
+ticket_rotulo = "Ticket médio por OS" if base_ticket_sel == "OS" else "Ticket médio por placa"
+if not serie_dia.empty:
+    log(f"Série diária ({base_ticket_sel}) | linhas={len(serie_dia)}")
+    fig_periodo = make_subplots(specs=[[{"secondary_y": True}]])
+    fig_periodo.add_trace(
+        go.Bar(
+            x=serie_dia["data_dia"],
+            y=serie_dia["faturamento"],
+            name="Faturamento diário",
+            marker_color="#52c7a8",
+            opacity=0.92,
+            text=serie_dia["faturamento"].map(formatar_brl),
+            textposition="outside",
+            customdata=serie_dia[["qtd_os", "qtd_os_com_placa"]],
+            hovertemplate="Data: %{x|%d/%m/%Y}<br>Faturamento: %{y:,.2f}<br>OS: %{customdata[0]}<br>OS com placa: %{customdata[1]}<extra></extra>",
+        ),
+        secondary_y=False,
     )
-    log(f"Top grupos | linhas={len(top_grupos)}")
-    fig_top_grupos = px.bar(
-        top_grupos,
-        x="valortotalfaturado",
-        y="grupo_cliente",
-        orientation="h",
-        title="Top grupos por faturamento",
-        text_auto=".2s",
+    fig_periodo.add_trace(
+        go.Scatter(
+            x=serie_dia["data_dia"],
+            y=serie_dia[ticket_coluna],
+            mode="lines+markers",
+            name=ticket_rotulo,
+            line=dict(width=3, color="#ffb547"),
+            marker=dict(size=7),
+            customdata=serie_dia[["qtd_os", "qtd_os_com_placa"]],
+            hovertemplate="Data: %{x|%d/%m/%Y}<br>" + ticket_rotulo + ": %{y:,.2f}<br>OS: %{customdata[0]}<br>OS com placa: %{customdata[1]}<extra></extra>",
+        ),
+        secondary_y=True,
     )
-    fig_top_grupos.update_layout(yaxis_title="", xaxis_title="Faturamento")
-    st.plotly_chart(fig_top_grupos, width="stretch")
+    fig_periodo.update_layout(
+        title=f"{grupo_foco} - faturamento diário e {ticket_rotulo.lower()}",
+        legend_title_text="Legenda",
+        barmode="overlay",
+        bargap=0.25,
+    )
+    fig_periodo.update_xaxes(title_text="Data", tickformat="%d/%m")
+    fig_periodo.update_yaxes(title_text="Faturamento", secondary_y=False)
+    fig_periodo.update_yaxes(title_text=ticket_rotulo, secondary_y=True)
+    st.plotly_chart(fig_periodo, width="stretch")
 
-col3, col4 = st.columns(2)
+col_semana, col_mes = st.columns(2)
+serie_semanal = resumir_por_periodo(grupo_foco_operacional, "Semanal")
+serie_mensal = resumir_por_periodo(grupo_foco_historico, "Mensal")
 
-with col3:
-    mensal = (
-        base_f.groupby("mes_nome", as_index=False)
-        .agg(
-            faturamento=("valortotalfaturado", "sum"),
-            qtd_os=("codordemservico", "nunique"),
+with col_semana:
+    st.markdown("#### Fechamento semanal")
+    if not serie_semanal.empty:
+        fig_semana = make_subplots(specs=[[{"secondary_y": True}]])
+        fig_semana.add_trace(
+            go.Bar(
+                x=serie_semanal["periodo"],
+                y=serie_semanal["faturamento"],
+                name="Faturamento",
+                marker_color="#4fa3ff",
+                opacity=0.92,
+                text=serie_semanal["faturamento"].map(formatar_brl),
+                textposition="outside",
+                hovertemplate="Semana: %{x}<br>Faturamento: %{y:,.2f}<extra></extra>",
+            ),
+            secondary_y=False,
         )
-        .sort_values("mes_nome", key=lambda s: s.map(chave_mes_ano))
-    )
-    mensal["ticket_medio"] = mensal["faturamento"] / mensal["qtd_os"].replace(0, 1)
-    log(f"Resumo mensal: {mensal.to_dict(orient='records')}")
-
-    fig_mensal = make_subplots(specs=[[{"secondary_y": True}]])
-    fig_mensal.add_bar(x=mensal["mes_nome"], y=mensal["faturamento"], name="Faturamento")
-    fig_mensal.add_scatter(
-        x=mensal["mes_nome"], y=mensal["ticket_medio"], mode="lines+markers", name="Ticket médio", secondary_y=True
-    )
-    fig_mensal.update_layout(title="Evolução mensal: faturamento e ticket médio")
-    fig_mensal.update_xaxes(title_text="Mês")
-    fig_mensal.update_yaxes(title_text="Faturamento", secondary_y=False)
-    fig_mensal.update_yaxes(title_text="Ticket médio", secondary_y=True)
-    st.plotly_chart(fig_mensal, width="stretch")
-
-with col4:
-    serv_x_prod = pd.DataFrame(
-        {
-            "tipo": ["Serviços", "Produtos"],
-            "valor": [base_f["valorservico"].sum(), base_f["valorproduto"].sum()],
-        }
-    )
-    log(f"Receita serviços x produtos: {serv_x_prod.to_dict(orient='records')}")
-    fig_serv_prod = px.bar(
-        serv_x_prod,
-        x="tipo",
-        y="valor",
-        title="Receita de serviços x produtos",
-        text_auto=".2s",
-    )
-    fig_serv_prod.update_layout(xaxis_title="", yaxis_title="Valor")
-    st.plotly_chart(fig_serv_prod, width="stretch")
-
-# ======================================================
-# LEITURA GERENCIAL
-# ======================================================
-log("Montando insights operacionais...")
-st.subheader("Leitura gerencial")
-col5, col6 = st.columns(2)
-
-with col5:
-    grupo_resumo = (
-        base_f.groupby("grupo_cliente", as_index=False)
-        .agg(
-            faturamento=("valortotalfaturado", "sum"),
-            qtd_os=("codordemservico", "nunique"),
-            clientes=("cliente_nome", "nunique"),
+        fig_semana.add_trace(
+            go.Scatter(
+                x=serie_semanal["periodo"],
+                y=serie_semanal["ticket_medio"],
+                mode="lines+markers",
+                name="Ticket médio",
+                line=dict(color="#ffb547", width=3),
+                marker=dict(size=7),
+                hovertemplate="Semana: %{x}<br>Ticket médio: %{y:,.2f}<extra></extra>",
+            ),
+            secondary_y=True,
         )
-    )
-    grupo_resumo["ticket_medio"] = grupo_resumo["faturamento"] / grupo_resumo["qtd_os"].replace(0, 1)
-    grupo_resumo = grupo_resumo.sort_values("ticket_medio", ascending=False).head(10)
-    log(f"Top ticket médio por grupo | linhas={len(grupo_resumo)}")
-
-    fig_ticket = px.bar(
-        grupo_resumo,
-        x="ticket_medio",
-        y="grupo_cliente",
-        orientation="h",
-        title="Top ticket médio por grupo",
-        text_auto=".2s",
-    )
-    fig_ticket.update_layout(yaxis_title="", xaxis_title="Ticket médio")
-    st.plotly_chart(fig_ticket, width="stretch")
-
-with col6:
-    if len(grupos_sel) == 1:
-        top_clientes = (
-            base_f.groupby("cliente_nome", as_index=False)["valortotalfaturado"]
-            .sum()
-            .sort_values("valortotalfaturado", ascending=False)
-            .head(10)
-        )
-        titulo = f"Top clientes dentro de {grupos_sel[0]}"
-        eixo = "cliente_nome"
-        log(f"Top clientes no grupo selecionado | linhas={len(top_clientes)}")
-        fig_rel = px.bar(
-            top_clientes,
-            x="valortotalfaturado",
-            y=eixo,
-            orientation="h",
-            title=titulo,
-            text_auto=".2s",
-        )
+        fig_semana.update_layout(height=420, margin=dict(l=10, r=10, t=40, b=20), template="plotly_dark", bargap=0.25)
+        fig_semana.update_xaxes(title_text="Semana (dd/mm a dd/mm)")
+        fig_semana.update_yaxes(title_text="Faturamento", secondary_y=False)
+        fig_semana.update_yaxes(title_text="Ticket médio", secondary_y=True)
+        st.plotly_chart(fig_semana, width="stretch")
     else:
-        participacao = (
-            base_f.groupby("grupo_cliente", as_index=False)["valortotalfaturado"]
-            .sum()
-            .sort_values("valortotalfaturado", ascending=False)
-            .head(8)
-        )
-        titulo = "Participação dos grupos na receita"
-        log(f"Participação grupos | linhas={len(participacao)}")
-        fig_rel = px.pie(
-            participacao,
-            names="grupo_cliente",
-            values="valortotalfaturado",
-            title=titulo,
-            hole=0.45,
-        )
-    st.plotly_chart(fig_rel, width="stretch")
+        st.info("Sem dados para fechamento semanal neste grupo.")
 
-col7, col8 = st.columns(2)
-with col7:
-    placa_status = base_f.groupby("tem_placa", as_index=False)["codordemservico"].nunique()
-    log(f"Distribuição placa: {placa_status.to_dict(orient='records')}")
-    fig_placa = px.pie(
-        placa_status,
-        names="tem_placa",
-        values="codordemservico",
-        title="OS com placa x sem placa",
-    )
-    st.plotly_chart(fig_placa, width="stretch")
+with col_mes:
+    st.markdown("#### Fechamento mensal")
+    if not serie_mensal.empty:
+        fig_mes = go.Figure()
+        fig_mes.add_trace(
+            go.Bar(
+                x=serie_mensal["periodo"],
+                y=serie_mensal["valor_servico"],
+                name="Serviço",
+                marker_color="#52c7a8",
+                opacity=0.92,
+                text=serie_mensal["valor_servico"].map(formatar_brl),
+                textposition="outside",
+                hovertemplate="Mês: %{x}<br>Serviço: %{y:,.2f}<extra></extra>",
+            ),
+        )
+        fig_mes.add_trace(
+            go.Bar(
+                x=serie_mensal["periodo"],
+                y=serie_mensal["valor_produto"],
+                name="Produto",
+                marker_color="#4fa3ff",
+                opacity=0.92,
+                text=serie_mensal["valor_produto"].map(formatar_brl),
+                textposition="outside",
+                hovertemplate="Mês: %{x}<br>Produto: %{y:,.2f}<extra></extra>",
+            ),
+        )
+        fig_mes.update_layout(height=420, margin=dict(l=10, r=10, t=40, b=40), barmode="group", legend_title_text="Legenda", template="plotly_dark", bargap=0.3)
+        fig_mes.update_xaxes(title_text="Mês")
+        for _, row in serie_mensal.iterrows():
+            fig_mes.add_annotation(
+                x=row["periodo"],
+                y=-max(float(row["valor_servico"]), float(row["valor_produto"])) * 0.05 if max(float(row["valor_servico"]), float(row["valor_produto"])) else 0,
+                text=f"Total: {formatar_brl(float(row['faturamento']))}",
+                showarrow=False,
+                yanchor="top",
+                font=dict(size=11, color="#dce6f7"),
+            )
+        st.plotly_chart(fig_mes, width="stretch")
+    else:
+        st.info("Sem dados para fechamento mensal neste grupo.")
 
-with col8:
-    conc = (
-        base_f.groupby("grupo_cliente", as_index=False)["valortotalfaturado"]
-        .sum()
-        .sort_values("valortotalfaturado", ascending=False)
-    )
-    top1 = float(conc.head(1)["valortotalfaturado"].sum())
-    top3 = float(conc.head(3)["valortotalfaturado"].sum())
-    top5 = float(conc.head(5)["valortotalfaturado"].sum())
-    base_conc = pd.DataFrame(
-        {
-            "faixa": ["Top 1 grupo", "Top 3 grupos", "Top 5 grupos"],
-            "valor": [top1, top3, top5],
-        }
-    )
-    log(f"Concentração de receita: {base_conc.to_dict(orient='records')}")
-    fig_conc = px.bar(base_conc, x="faixa", y="valor", title="Concentração de receita por grupo", text_auto=".2s")
-    fig_conc.update_layout(xaxis_title="", yaxis_title="Faturamento")
-    st.plotly_chart(fig_conc, width="stretch")
+st.markdown("### 3. Risco por grupo")
+st.caption("Risco total = OS em aberto + inadimplência vencida. Quanto maior o valor, maior a atenção necessária.")
+grupos_risco = resumo_grupos[
+    ["grupo_cliente", "faturamento", "qtd_os_abertas", "valor_os_abertas", "qtd_titulos_vencidos", "valor_inadimplencia", "risco_total", "risco_pct"]
+].copy()
+grupos_risco = grupos_risco.sort_values(by="risco_total", ascending=False)
+for col in ["faturamento", "valor_os_abertas", "valor_inadimplencia", "risco_total"]:
+    grupos_risco[col] = grupos_risco[col].map(formatar_brl)
+grupos_risco["risco_pct"] = grupos_risco["risco_pct"].apply(lambda v: "N/D" if pd.isna(v) else f"{float(v):.1f}%")
+grupos_risco["qtd_os_abertas"] = grupos_risco["qtd_os_abertas"].astype(int)
+grupos_risco["qtd_titulos_vencidos"] = grupos_risco["qtd_titulos_vencidos"].astype(int)
+st.dataframe(
+    grupos_risco.head(10),
+    width="stretch",
+    hide_index=True,
+    column_config={
+        "grupo_cliente": st.column_config.TextColumn("Grupo"),
+        "faturamento": st.column_config.TextColumn("Faturamento"),
+        "qtd_os_abertas": st.column_config.NumberColumn("OS abertas"),
+        "valor_os_abertas": st.column_config.TextColumn("Valor OS abertas"),
+        "qtd_titulos_vencidos": st.column_config.NumberColumn("Títulos vencidos"),
+        "valor_inadimplencia": st.column_config.TextColumn("Valor inadimplência"),
+        "risco_total": st.column_config.TextColumn("Risco total"),
+        "risco_pct": st.column_config.TextColumn("% risco / faturamento"),
+    },
+)
+st.caption("Risco total = valor das OS em aberto + valor da inadimplência vencida. É um indicador de atenção, não de faturamento.")
 
 # ======================================================
 # TABELA RESUMO GERENCIAL
 # ======================================================
-st.subheader("Resumo por grupo")
-resumo_grupo = (
-    base_f.groupby("grupo_cliente", as_index=False)
-    .agg(
-        faturamento=("valortotalfaturado", "sum"),
-        qtd_os=("codordemservico", "nunique"),
-        clientes=("cliente_nome", "nunique"),
-        placas=("placa_final", lambda s: s[s != "Não informado"].nunique()),
-    )
-    .sort_values("faturamento", ascending=False)
-)
-resumo_grupo["ticket_medio"] = resumo_grupo["faturamento"] / resumo_grupo["qtd_os"].replace(0, 1)
-resumo_grupo_fmt = resumo_grupo.copy()
-for col in ["faturamento", "ticket_medio"]:
-    resumo_grupo_fmt[col] = resumo_grupo_fmt[col].map(formatar_brl)
-st.dataframe(resumo_grupo_fmt, width="stretch", hide_index=True)
-
-# ======================================================
-# TABELA DETALHADA
-# ======================================================
-log("Montando tabela detalhada...")
-st.subheader("Detalhamento das OS")
-
-tabela = base_f[
-    [
-        "data_base",
-        "codordemservico",
-        "status",
-        "grupo_cliente",
-        "cliente_nome",
-        "nome_cliente_cadastro",
-        "placa_final",
-        "valorservico",
-        "valorproduto",
-        "valortotalfaturado",
-    ]
-].copy()
-
-tabela = tabela.sort_values(["data_base", "codordemservico"], ascending=[False, False])
-tabela["data_base"] = tabela["data_base"].dt.strftime("%d/%m/%Y")
-for col in ["valorservico", "valorproduto", "valortotalfaturado"]:
-    tabela[col] = tabela[col].map(formatar_brl)
-
-log(f"Tabela final | linhas={len(tabela)}")
-st.dataframe(tabela, width="stretch", hide_index=True)
-
-# ======================================================
-# AUDITORIA DE BASE
-# ======================================================
-with st.expander("Auditoria da base e consistência de cliente"):
-    st.markdown("**Colunas usadas pelo painel**")
-    st.write(
-        {
-            "filtro_grupo": "grupo_cliente",
-            "filtro_cliente": "cliente_nome",
-            "top_grupos": "grupo_cliente",
-            "detalhamento": ["grupo_cliente", "cliente_nome", "nome_cliente_cadastro"],
-        }
-    )
-
-    auditoria_clientes = (
-        base_f.groupby(["grupo_cliente", "cliente_nome", "nome_cliente_cadastro"], as_index=False)
-        .agg(
-            qtd_os=("codordemservico", "nunique"),
-            faturamento=("valortotalfaturado", "sum"),
-        )
-        .sort_values("faturamento", ascending=False)
-        .head(100)
-    )
-    auditoria_clientes["faturamento"] = auditoria_clientes["faturamento"].map(formatar_brl)
-    st.markdown("**Amostra de cliente x grupo x faturamento**")
-    st.dataframe(auditoria_clientes, width="stretch", hide_index=True)
-
-    duplicidade_os = (
-        base_f.groupby("codordemservico", as_index=False)
-        .agg(qtd_linhas=("codordemservico", "size"), faturamento=("valortotalfaturado", "sum"))
-        .query("qtd_linhas > 1")
-        .sort_values(["qtd_linhas", "faturamento"], ascending=[False, False])
-        .head(50)
-    )
-    if not duplicidade_os.empty:
-        duplicidade_os["faturamento"] = duplicidade_os["faturamento"].map(formatar_brl)
-        st.markdown("**OS com múltiplas linhas na base filtrada**")
-        st.dataframe(duplicidade_os, width="stretch", hide_index=True)
-    else:
-        st.success("Nenhuma OS repetida encontrada na base filtrada.")
 
 # ======================================================
 # RODAPÉ
@@ -770,10 +1096,11 @@ st.markdown("### Próximo nível deste painel")
 st.markdown(
     """
 1. **Consolidar grupos econômicos** com uma tabela de mapeamento externa editável.  
-2. **Cruzar OS com financeiro e fiscal** para validar faturamento por cliente e nota.  
+2. **Cruzar OS com financeiro e notas** para validar faturamento por cliente e operação.  
 3. **Separar visão por grupo e por cliente operacional** para análise mais precisa.  
 4. **Adicionar metas e comparativos** mês a mês, cliente a cliente, ticket e produtividade.  
 """
 )
 
 log("App finalizado com sucesso.")
+

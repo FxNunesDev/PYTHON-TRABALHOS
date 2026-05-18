@@ -1174,6 +1174,46 @@ def montar_html_relatorio(
         else ""
     )
 
+    tabela_operacional_grupo_mobile = "".join(
+        "<div class='mobile-table-card'>"
+        f"<div class='mobile-table-title'>{escape(str(linha['grupo_cliente']))}</div>"
+        "<div class='mobile-table-list'>"
+        f"<div><span>Implantação</span><strong>{formatar_moeda(float(linha.get('Implantação', 0.0)))}</strong></div>"
+        f"<div><span>Desmobilização</span><strong>{formatar_moeda(float(linha.get('Desmobilização', 0.0)))}</strong></div>"
+        f"<div><span>Orçamentação</span><strong>{formatar_moeda(float(linha.get('Orçamentação', 0.0)))}</strong></div>"
+        f"<div><span>Total</span><strong>{formatar_moeda(float(linha.get('total_operacional', 0.0)))}</strong></div>"
+        "</div>"
+        "</div>"
+        for _, linha in operacional_por_grupo.iterrows()
+    )
+
+    tabela_grupo_mobile = "".join(
+        "<div class='mobile-table-card'>"
+        f"<div class='mobile-table-title'>{escape(str(linha['grupo_cliente']))}</div>"
+        "<div class='mobile-table-list'>"
+        f"<div><span>Serviço</span><strong>{formatar_moeda(float(linha['valor_servico']))}</strong></div>"
+        f"<div><span>Produto</span><strong>{formatar_moeda(float(linha['valor_peca']))}</strong></div>"
+        f"<div><span>Total</span><strong>{formatar_moeda(float(linha['valor_total']))}</strong></div>"
+        f"<div><span>Participação</span><strong>{float(linha['percentual']):.2f}%</strong></div>"
+        f"<div><span>Perfil</span><strong>{escape(str(linha['mix']))}</strong></div>"
+        "</div>"
+        "</div>"
+        for _, linha in resumo_grupo.iterrows()
+    )
+
+    tabela_status_mobile = "".join(
+        "<div class='mobile-table-card'>"
+        f"<div class='mobile-table-title'>{escape(traduzir_situacao_fiscal(str(linha['situacao'])))}</div>"
+        "<div class='mobile-table-list'>"
+        f"<div><span>Serviço</span><strong>{formatar_moeda(float(linha['valor_servico']))}</strong></div>"
+        f"<div><span>Produto</span><strong>{formatar_moeda(float(linha['valor_peca']))}</strong></div>"
+        f"<div><span>Total</span><strong>{formatar_moeda(float(linha['valor_total']))}</strong></div>"
+        f"<div><span>Participação</span><strong>{float(linha['percentual']):.2f}%</strong></div>"
+        "</div>"
+        "</div>"
+        for _, linha in resumo_status.iterrows()
+    )
+
     resumo_data_html = ""
     if resumo_data is not None and not resumo_data.empty:
         linhas_data = "".join(
@@ -1185,20 +1225,34 @@ def montar_html_relatorio(
             "</tr>"
             for _, linha in resumo_data.iterrows()
         )
+        linhas_data_mobile = "".join(
+            "<div class='mobile-table-card'>"
+            f"<div class='mobile-table-title'>{formatar_data_br(linha['data_emissao'])}</div>"
+            "<div class='mobile-table-list'>"
+            f"<div><span>Serviço</span><strong>{formatar_moeda(float(linha['valor_servico']))}</strong></div>"
+            f"<div><span>Produto</span><strong>{formatar_moeda(float(linha['valor_peca']))}</strong></div>"
+            f"<div><span>Total</span><strong>{formatar_moeda(float(linha['valor_total']))}</strong></div>"
+            "</div>"
+            "</div>"
+            for _, linha in resumo_data.iterrows()
+        )
         resumo_data_html = f"""
     <div class="section">
       <h2>Resumo por Data</h2>
-      <table>
-        <thead>
-          <tr>
-            <th>Data</th>
-            <th>Serviço</th>
-            <th>Produto</th>
-            <th>Total</th>
-          </tr>
-        </thead>
-        <tbody>{linhas_data}</tbody>
-      </table>
+      <div class="desktop-only table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Data</th>
+              <th>Serviço</th>
+              <th>Produto</th>
+              <th>Total</th>
+            </tr>
+          </thead>
+          <tbody>{linhas_data}</tbody>
+        </table>
+      </div>
+      <div class="mobile-only mobile-table-stack">{linhas_data_mobile}</div>
     </div>"""
 
     if resumo_operacional.empty:
@@ -1214,9 +1268,22 @@ def montar_html_relatorio(
             "</tr>"
             for _, linha in resumo_operacional.iterrows()
         )
+        linhas_operacionais_mobile = "".join(
+            "<div class='mobile-table-card'>"
+            f"<div class='mobile-table-title'>{escape(str(linha['grupo_cliente']))}</div>"
+            "<div class='mobile-table-list'>"
+            f"<div><span>Situação operacional</span><strong>{escape(str(linha['situacao_operacional']))}</strong></div>"
+            f"<div><span>Serviço</span><strong>{formatar_moeda(float(linha['valor_servico']))}</strong></div>"
+            f"<div><span>Produto</span><strong>{formatar_moeda(float(linha['valor_peca']))}</strong></div>"
+            f"<div><span>Total</span><strong>{formatar_moeda(float(linha['valor_total']))}</strong></div>"
+            "</div>"
+            "</div>"
+            for _, linha in resumo_operacional.iterrows()
+        )
         situacoes_operacionais_html = (
-            "<table><thead><tr><th>Grupo</th><th>Situação operacional</th><th>Serviço</th><th>Produto</th><th>Total</th></tr></thead>"
-            f"<tbody>{linhas_operacionais}</tbody></table>"
+            "<div class='desktop-only table-wrap'><table><thead><tr><th>Grupo</th><th>Situação operacional</th><th>Serviço</th><th>Produto</th><th>Total</th></tr></thead>"
+            f"<tbody>{linhas_operacionais}</tbody></table></div>"
+            f"<div class='mobile-only mobile-table-stack'>{linhas_operacionais_mobile}</div>"
         )
 
     leitura_grupo_html = (
@@ -1234,10 +1301,12 @@ def montar_html_relatorio(
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="x-apple-disable-message-reformatting">
   <title>{escape(titulo_relatorio)}</title>
   <style>
-    body {{ font-family: "Segoe UI", Tahoma, sans-serif; background: #eef4fb; color: #0f172a; margin: 0; padding: 24px; }}
-    .container {{ max-width: 1280px; margin: 0 auto; background: #ffffff; border-radius: 20px; padding: 28px; box-shadow: 0 16px 36px rgba(15, 23, 42, 0.08); }}
+    body {{ font-family: "Segoe UI", Tahoma, sans-serif; background: #eef4fb; color: #0f172a; margin: 0; padding: 24px; -webkit-text-size-adjust: 100%; }}
+    .container {{ max-width: 1280px; margin: 0 auto; background: #ffffff; border-radius: 20px; padding: 28px; box-shadow: 0 16px 36px rgba(15, 23, 42, 0.08); box-sizing: border-box; }}
     .hero {{ background: linear-gradient(135deg, #0a4ea3 0%, #1f6fd5 55%, #5fa8ff 100%); color: #ffffff; border-radius: 18px; padding: 24px; margin-bottom: 24px; }}
     .hero-top {{ display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; }}
     .hero-copy {{ flex: 1; min-width: 0; }}
@@ -1254,10 +1323,22 @@ def montar_html_relatorio(
     .section {{ margin-top: 26px; }}
     h2 {{ font-size: 21px; margin: 0 0 12px 0; }}
     p, li {{ line-height: 1.7; font-size: 14px; }}
-    ul {{ margin: 0; padding-left: 20px; }}
-    table {{ width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px; table-layout: fixed; }}
-    th {{ background: #e2e8f0; color: #0f172a; text-align: left; padding: 10px; }}
-    td {{ border-bottom: 1px solid #e5e7eb; padding: 10px; word-wrap: break-word; vertical-align: top; }}
+    ul {{ margin:0; padding-left:20px; }}
+    table {{ width:100%; border-collapse:collapse; margin-top:10px; font-size:14px; table-layout:auto; }}
+    th {{ background:#e2e8f0; color:#0f172a; text-align:left; padding:10px 12px; white-space:nowrap; }}
+    td {{ border-bottom:1px solid #e5e7eb; padding:10px 12px; vertical-align:top; white-space:nowrap; }}
+    td:first-child, th:first-child, td:last-child, th:last-child {{ white-space:normal; }}
+    .table-wrap {{ width:100%; overflow-x:auto; -webkit-overflow-scrolling:touch; }}
+    .desktop-only {{ display:block; }}
+    .mobile-only {{ display:none; }}
+    .mobile-table-stack {{ display:flex; flex-direction:column; gap:12px; }}
+    .mobile-table-card {{ background:#f8fbff; border:1px solid #dbe7f5; border-radius:14px; padding:14px 16px; }}
+    .mobile-table-title {{ font-size:17px; font-weight:700; color:#0f172a; margin:0 0 10px 0; }}
+    .mobile-table-list {{ display:flex; flex-direction:column; gap:0; }}
+    .mobile-table-list div {{ display:flex; align-items:flex-start; justify-content:space-between; gap:14px; padding:8px 0; border-bottom:1px solid #e5e7eb; }}
+    .mobile-table-list div:last-child {{ border-bottom:0; padding-bottom:0; }}
+    .mobile-table-list span {{ color:#475569; font-size:14px; line-height:1.45; }}
+    .mobile-table-list strong {{ color:#0f172a; font-size:14px; line-height:1.45; font-weight:700; text-align:right; white-space:nowrap; }}
     .muted {{ color: #64748b; }}
     .split {{ display: grid; grid-template-columns: 1.2fr 1fr; gap: 18px; align-items: start; }}
     .panel {{ background: #f8fbff; border: 1px solid #dbe7f5; border-radius: 16px; padding: 18px; break-inside: avoid; page-break-inside: avoid; }}
@@ -1307,9 +1388,42 @@ def montar_html_relatorio(
     .meta-text {{ margin: 0; color: #334155; font-size: 14px; line-height: 1.7; }}
     .meta-note-global {{ margin: 0 0 14px 0; padding: 12px 14px; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 12px; color: #1e3a8a; font-size: 13px; }}
     .footer {{ margin-top: 24px; color: #64748b; font-size: 12px; }}
-    @media (max-width: 900px) {{ .split {{ grid-template-columns: 1fr; }} .client-split {{ grid-template-columns: 1fr; }} .hero-top {{ flex-direction: column; }} .hero-logo {{ width: 76px; }} .meta-grid {{ grid-template-columns: 1fr; }} }}
+    @media (max-width: 900px) {{
+      .split {{ grid-template-columns: 1fr; }}
+      .client-split {{ grid-template-columns: 1fr; }}
+      .hero-top {{ flex-direction: column; }}
+      .hero-logo {{ width: 76px; }}
+      .meta-grid {{ grid-template-columns: 1fr; }}
+    }}
+    @media (max-width: 600px) {{
+      body {{ padding: 8px; }}
+      .container {{ padding: 14px; border-radius: 14px; }}
+      .panel {{ padding: 14px; }}
+      .hero {{ padding: 18px; border-radius: 14px; }}
+      .hero h1 {{ font-size: 24px; line-height: 1.2; }}
+      .hero p {{ font-size: 14px; line-height: 1.55; }}
+      .cards {{ grid-template-columns: 1fr; gap: 10px; margin: 16px 0 20px; }}
+      .card, .panel, .client-card, .oper-card, .meta-card {{ padding: 14px; border-radius: 14px; }}
+      .card-value {{ font-size: 22px; }}
+      .client-total {{ font-size: 22px; }}
+      h2 {{ font-size: 18px; margin-bottom: 10px; }}
+      p, li {{ font-size: 13px; line-height: 1.6; }}
+      .section {{ margin-top: 20px; }}
+      .desktop-only {{ display: none !important; }}
+      .mobile-only {{ display: block !important; }}
+      .mobile-table-card {{ padding: 12px 14px; }}
+      .mobile-table-title {{ font-size: 16px; }}
+      .mobile-table-list div {{ gap: 10px; }}
+      .mobile-table-list span, .mobile-table-list strong {{ font-size: 13px; }}
+      .meta-grid-main {{ grid-template-columns: 1fr; }}
+      .meta-top, .client-header, .oper-card-header {{ flex-direction: column; align-items: flex-start; }}
+      .meta-line {{ flex-direction: column; align-items: flex-start; gap: 4px; }}
+      .oper-line, .oper-subline {{ flex-direction: column; align-items: flex-start; gap: 4px; }}
+    }}
     @page {{ size: A4 portrait; margin: 10mm; }}
     @media print {{
+      .desktop-only {{ display:block !important; }}
+      .mobile-only {{ display:none !important; }}
       body {{ background: #ffffff; padding: 0; font-size: 11px; }}
       .container {{ max-width: none; width: 100%; margin: 0; padding: 10px; border-radius: 0; box-shadow: none; }}
       .hero {{ margin-bottom: 14px; padding: 16px; border-radius: 12px; }}
@@ -1362,38 +1476,47 @@ def montar_html_relatorio(
       </div>
       <div class="panel">
         <h2>Quadro Operacional por Grupo</h2>
-        <table>
-          <thead>
-            <tr>
-              <th>Grupo</th><th>Implantação</th><th>Desmobilização</th><th>Orçamentação</th><th>Total</th>
-            </tr>
-          </thead>
-          <tbody>{tabela_operacional_grupo}</tbody>
-        </table>
+        <div class="desktop-only table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Grupo</th><th>Implantação</th><th>Desmobilização</th><th>Orçamentação</th><th>Total</th>
+              </tr>
+            </thead>
+            <tbody>{tabela_operacional_grupo}</tbody>
+          </table>
+        </div>
+        <div class="mobile-only mobile-table-stack">{tabela_operacional_grupo_mobile}</div>
       </div>
     </div>
     <div class="section">
       <h2>Resumo por Grupo</h2>
-      <table>
-        <thead>
-          <tr>
-            <th>Grupo</th><th>Serviço</th><th>Produto</th><th>Total</th><th>%</th><th>Perfil</th>
-          </tr>
-        </thead>
-        <tbody>{tabela_grupo}</tbody>
-      </table>
+      <div class="desktop-only table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Grupo</th><th>Serviço</th><th>Produto</th><th>Total</th><th>%</th><th>Perfil</th>
+            </tr>
+          </thead>
+          <tbody>{tabela_grupo}</tbody>
+        </table>
+      </div>
+      <div class="mobile-only mobile-table-stack">{tabela_grupo_mobile}</div>
     </div>
     {resumo_data_html}
     <div class="section">
       <h2>Resumo Financeiro por Situação Fiscal</h2>
-      <table>
-        <thead>
-          <tr>
-            <th>Situação</th><th>Serviço</th><th>Produto</th><th>Total</th><th>%</th>
-          </tr>
-        </thead>
-        <tbody>{tabela_status}</tbody>
-      </table>
+      <div class="desktop-only table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Situação</th><th>Serviço</th><th>Produto</th><th>Total</th><th>%</th>
+            </tr>
+          </thead>
+          <tbody>{tabela_status}</tbody>
+        </table>
+      </div>
+      <div class="mobile-only mobile-table-stack">{tabela_status_mobile}</div>
     </div>
     {leitura_grupo_html}
     {detalhe_operacional_html}
@@ -1509,9 +1632,10 @@ def montar_html_relatorio_pdf(
     .executive {{ background: #f8fbff; border: 1px solid #dbe7f5; border-radius: 12px; padding: 12px 14px; }}
     .executive ul {{ margin: 0; padding-left: 18px; }}
     .executive li {{ font-size: 11px; line-height: 1.45; margin: 0 0 4px; }}
-    table {{ width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 10.5px; }}
-    th {{ background: #dbe7f5; text-align: left; padding: 7px; }}
-    td {{ border-bottom: 1px solid #e5e7eb; padding: 7px; vertical-align: top; word-break: break-word; }}
+    table {{ width: 100%; border-collapse: collapse; table-layout: auto; font-size: 10.5px; }}
+    th {{ background: #dbe7f5; text-align: left; padding: 7px; white-space: nowrap; }}
+    td {{ border-bottom: 1px solid #e5e7eb; padding: 7px; vertical-align: top; white-space: nowrap; }}
+    td:first-child, th:first-child {{ white-space: normal; }}
     .footer {{ margin-top: 12px; font-size: 9.5px; color: #64748b; text-align: right; }}
   </style>
 </head>

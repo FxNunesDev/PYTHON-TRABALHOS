@@ -1,9 +1,14 @@
 import csv
 import re
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
 from db import conectar, garantir_pasta
+from queries_data7 import QUERY_FATURAMENTO_FISCAL_OFICIAL, QUERY_OS_PENDENTES_FATURAMENTO
+
+
+DATA_INICIO_PADRAO = date(2000, 1, 1)
+DATA_FIM_PADRAO = datetime.now().date()
 
 
 def log(msg):
@@ -52,22 +57,6 @@ def extrair_placa_do_texto(texto):
     return ""
 
 
-def extrair_os_do_texto(texto):
-    texto = limpar_texto(texto).upper()
-
-    padroes = [
-        r"ORDEM DE SERVI[ÇC]O\s*(?:N[Oº°.]*)?\s*([0-9]+)",
-        r"OS\s*(?:N[Oº°.]*)?\s*([0-9]+)",
-    ]
-
-    for padrao in padroes:
-        match = re.search(padrao, texto)
-        if match:
-            return limpar_texto(match.group(1))
-
-    return ""
-
-
 def to_float(valor):
     if valor is None:
         return 0.0
@@ -91,192 +80,110 @@ def formatar_moeda_br(valor):
     return numero.replace(",", "X").replace(".", ",").replace("X", ".")
 
 
-def executar_query(cur, sql):
-    cur.execute(sql)
+def normalizar_valor_csv(valor):
+    if isinstance(valor, Decimal):
+        return float(valor)
+    if isinstance(valor, datetime):
+        return valor.strftime("%Y-%m-%d %H:%M:%S")
+    if isinstance(valor, date):
+        return valor.strftime("%Y-%m-%d")
+    return valor
+
+
+def executar_query(cur, sql, params=None):
+    cur.execute(sql, params)
     colunas = [desc[0] for desc in cur.description]
     linhas = cur.fetchall()
     return colunas, linhas
-
-
-def buscar_vendas(cur):
-    sql = """
-    SELECT
-        v.id AS venda_id,
-        v.codempresa,
-        v.codcliente,
-        v.datavenda,
-        v.horavenda,
-        v.situacao,
-        v.origem,
-        v.valortotalprodutos,
-        v.valortotalservicos,
-        v.valortotalvenda,
-        v.informacaocomplementarcontribuinte
-    FROM venda.venda v
-    WHERE v.situacao = 'Concluida'
-    ORDER BY v.datavenda DESC, v.id DESC
-    """
-    return executar_query(cur, sql)
-
-
-def buscar_notas_servico(cur):
-    sql = """
-    SELECT
-        vendaid,
-        notafiscalservicoid,
-        codempresaorigem
-    FROM venda.notafiscalservicovenda
-    """
-    return executar_query(cur, sql)
-
-
-def buscar_ordens_servico(cur):
-    sql = """
-    SELECT
-        os.codempresa,
-        os.codordemservico,
-        os.codcliente,
-        os.data AS data_abertura,
-        os.datafaturamento,
-        os.datafechamento,
-        os.status,
-        os.placa AS placa_os,
-        os.nomecliente,
-        os.informacoescomplementares,
-        os.valortotalfaturado
-    FROM dbo.ordemservico os
-    """
-    return executar_query(cur, sql)
 
 
 def montar_dicts(colunas, linhas):
     return [dict(zip(colunas, linha)) for linha in linhas]
 
 
-def indexar_por_os(dados_os):
-    mapa = {}
-
-    for item in dados_os:
-        chave = limpar_texto(item.get("codordemservico"))
-        if chave and chave not in mapa:
-            mapa[chave] = item
-
-    return mapa
+def buscar_faturamento_fiscal(cur, data_inicio, data_fim):
+    params = {"data_inicio": data_inicio, "data_fim": data_fim}
+    return executar_query(cur, QUERY_FATURAMENTO_FISCAL_OFICIAL, params)
 
 
-def indexar_notas_servico_por_venda(dados_nf_servico):
-    mapa = {}
-
-    for item in dados_nf_servico:
-        venda_id = limpar_texto(item.get("vendaid"))
-        if not venda_id:
-            continue
-
-        if venda_id not in mapa:
-            mapa[venda_id] = []
-
-        mapa[venda_id].append(item)
-
-    return mapa
+def buscar_os_pendentes(cur):
+    return executar_query(cur, QUERY_OS_PENDENTES_FATURAMENTO)
 
 
-def enriquecer_base(dados_venda, mapa_os, mapa_nf_servico):
+def enriquecer_fiscal(registros):
     base_final = []
 
-    for item in dados_venda:
-        venda_id = limpar_texto(item.get("venda_id"))
-        texto_venda = limpar_texto(item.get("informacaocomplementarcontribuinte"))
+    for item in registros:
+        item["tipo_registro"] = "FISCAL_OFICIAL"
+        item["valor_servico"] = to_float(item.get("valor_servico"))
+        item["valor_peca"] = to_float(item.get("valor_peca"))
+        item["valor_total"] = to_float(item.get("valor_total"))
+        item["valor_base_exportada"] = item["valor_total"]
+        base_final.append(item)
 
-        codordemservico_texto = extrair_os_do_texto(texto_venda)
-        placa_texto = extrair_placa_do_texto(texto_venda)
+    return base_final
 
-        os_item = mapa_os.get(codordemservico_texto, {})
 
-        placa_os = normalizar_placa(os_item.get("placa_os"))
+def enriquecer_os_pendentes(registros):
+    base_final = []
+
+    for item in registros:
+        texto = limpar_texto(item.get("informacoescomplementares"))
+        placa_os = normalizar_placa(item.get("placa_os"))
+        placa_texto = extrair_placa_do_texto(texto)
+
         if placa_valida(placa_os):
             placa_final = placa_os
             origem_placa = "ordemservico"
         elif placa_valida(placa_texto):
             placa_final = placa_texto
-            origem_placa = "texto_venda"
+            origem_placa = "texto_os"
         else:
             placa_final = ""
             origem_placa = "sem_placa"
 
-        notas_servico = mapa_nf_servico.get(venda_id, [])
+        status = limpar_texto(item.get("status"))
+        data_faturamento = item.get("datafaturamento")
+        valor_total_faturado = to_float(item.get("valortotalfaturado"))
+        pendente = (
+            status.upper() != "F"
+            or data_faturamento is None
+            or valor_total_faturado <= 0
+        )
 
-        valor_total_venda = to_float(item.get("valortotalvenda"))
-        valor_total_produtos_venda = to_float(item.get("valortotalprodutos"))
-        valor_total_servicos_venda = to_float(item.get("valortotalservicos"))
-
-        if notas_servico:
-            for nf in notas_servico:
-                linha = {
-                    "tipo_registro": "COM_NOTA_SERVICO",
-                    "tipo_nota": "SERVICO",
-                    "origem_nota": "venda.notafiscalservicovenda",
-                    "venda_id": venda_id,
-                    "nota_id": limpar_texto(nf.get("notafiscalservicoid")),
-                    "codempresa": item.get("codempresa"),
-                    "codcliente_venda": item.get("codcliente"),
-                    "datavenda": item.get("datavenda"),
-                    "horavenda": item.get("horavenda"),
-                    "situacao_venda": item.get("situacao"),
-                    "origem_venda": item.get("origem"),
-                    "valor_total_venda": valor_total_venda,
-                    "valor_total_produtos_venda": valor_total_produtos_venda,
-                    "valor_total_servicos_venda": valor_total_servicos_venda,
-                    "valor_base_exportada": valor_total_venda,
-                    "texto_venda": texto_venda,
-                    "codordemservico": codordemservico_texto,
-                    "placa_os": placa_os,
-                    "placa_texto_venda": placa_texto,
-                    "placa_final": placa_final,
-                    "origem_placa": origem_placa,
-                    "nomecliente_os": limpar_texto(os_item.get("nomecliente")),
-                    "status_os": limpar_texto(os_item.get("status")),
-                    "datafaturamento_os": os_item.get("datafaturamento"),
-                    "valor_os_faturado": to_float(os_item.get("valortotalfaturado")),
-                }
-                base_final.append(linha)
-        else:
-            linha = {
-                "tipo_registro": "SEM_NOTA_SERVICO",
-                "tipo_nota": "",
-                "origem_nota": "sem_relacao_em_venda.notafiscalservicovenda",
-                "venda_id": venda_id,
-                "nota_id": "",
-                "codempresa": item.get("codempresa"),
-                "codcliente_venda": item.get("codcliente"),
-                "datavenda": item.get("datavenda"),
-                "horavenda": item.get("horavenda"),
-                "situacao_venda": item.get("situacao"),
-                "origem_venda": item.get("origem"),
-                "valor_total_venda": valor_total_venda,
-                "valor_total_produtos_venda": valor_total_produtos_venda,
-                "valor_total_servicos_venda": valor_total_servicos_venda,
-                "valor_base_exportada": 0.0,
-                "texto_venda": texto_venda,
-                "codordemservico": codordemservico_texto,
-                "placa_os": placa_os,
-                "placa_texto_venda": placa_texto,
-                "placa_final": placa_final,
-                "origem_placa": origem_placa,
-                "nomecliente_os": limpar_texto(os_item.get("nomecliente")),
-                "status_os": limpar_texto(os_item.get("status")),
-                "datafaturamento_os": os_item.get("datafaturamento"),
-                "valor_os_faturado": to_float(os_item.get("valortotalfaturado")),
-            }
-            base_final.append(linha)
+        item["placa_os"] = placa_os
+        item["placa_texto_os"] = placa_texto
+        item["placa_final"] = placa_final
+        item["origem_placa"] = origem_placa
+        item["cliente_padronizado"] = limpar_texto(item.get("nomecliente")).upper()
+        item["status_pendencia"] = "SIM" if pendente else "NAO"
+        item["motivo_pendencia"] = (
+            "status_aberto"
+            if status.upper() != "F"
+            else "sem_datafaturamento"
+            if data_faturamento is None
+            else "sem_valor_faturado"
+            if valor_total_faturado <= 0
+            else "concluida"
+        )
+        item["valor_total_faturado"] = valor_total_faturado
+        base_final.append(item)
 
     return base_final
 
 
-def salvar_csv(colunas, linhas, caminho_arquivo):
+def salvar_csv_dicts(registros, caminho_arquivo):
+    if not registros:
+        with open(caminho_arquivo, mode="w", newline="", encoding="utf-8-sig") as arquivo:
+            arquivo.write("")
+        return
+
+    colunas = list(registros[0].keys())
     with open(caminho_arquivo, mode="w", newline="", encoding="utf-8-sig") as arquivo:
-        writer = csv.writer(arquivo, delimiter=";")
-        writer.writerow(colunas)
-        writer.writerows(linhas)
+        writer = csv.DictWriter(arquivo, fieldnames=colunas, delimiter=";")
+        writer.writeheader()
+        for registro in registros:
+            writer.writerow({k: normalizar_valor_csv(v) for k, v in registro.items()})
 
 
 def main():
@@ -285,60 +192,42 @@ def main():
 
     try:
         print("=" * 100)
-        print("EXPORTAÇÃO FATURAMENTO NOTAS - BASE SERVIÇO")
+        print("EXPORTACAO FATURAMENTO FISCAL + CONTROLE DE OS")
         print("=" * 100)
 
-        log("Buscando vendas...")
-        col_venda, lin_venda = buscar_vendas(cur)
-        dados_venda = montar_dicts(col_venda, lin_venda)
-        log(f"Vendas encontradas: {len(dados_venda):,}".replace(",", "."))
+        log("Buscando faturamento fiscal oficial...")
+        col_fiscal, lin_fiscal = buscar_faturamento_fiscal(cur, DATA_INICIO_PADRAO, DATA_FIM_PADRAO)
+        base_fiscal = enriquecer_fiscal(montar_dicts(col_fiscal, lin_fiscal))
+        log(f"Linhas fiscais oficiais: {len(base_fiscal):,}".replace(",", "."))
 
-        log("Buscando relação de notas de serviço...")
-        col_nf_serv, lin_nf_serv = buscar_notas_servico(cur)
-        dados_nf_serv = montar_dicts(col_nf_serv, lin_nf_serv)
-        log(f"Relações nota serviço: {len(dados_nf_serv):,}".replace(",", "."))
-
-        log("Buscando ordens de serviço...")
-        col_os, lin_os = buscar_ordens_servico(cur)
-        dados_os = montar_dicts(col_os, lin_os)
-        log(f"OS carregadas: {len(dados_os):,}".replace(",", "."))
-
-        mapa_os = indexar_por_os(dados_os)
-        mapa_nf_servico = indexar_notas_servico_por_venda(dados_nf_serv)
-
-        log("Montando base final...")
-        base_final = enriquecer_base(dados_venda, mapa_os, mapa_nf_servico)
-
-        if not base_final:
-            raise RuntimeError("Nenhum registro foi montado na base final.")
-
-        colunas_finais = list(base_final[0].keys())
-        linhas_finais = [[item.get(col) for col in colunas_finais] for item in base_final]
+        log("Buscando OS pendentes / abertas...")
+        col_os, lin_os = buscar_os_pendentes(cur)
+        base_os_pendentes = enriquecer_os_pendentes(montar_dicts(col_os, lin_os))
+        log(f"Linhas OS pendentes: {len(base_os_pendentes):,}".replace(",", "."))
 
         pasta_saida = garantir_pasta("saida")
         timestamp = datetime.now().strftime("%d-%m-%Y_%H-%M-%S")
-        caminho_arquivo = pasta_saida / f"faturamento_notas_servico_{timestamp}.csv"
+        caminho_fiscal = pasta_saida / f"faturamento_fiscal_oficial_{timestamp}.csv"
+        caminho_os = pasta_saida / f"os_pendentes_faturamento_{timestamp}.csv"
 
-        salvar_csv(colunas_finais, linhas_finais, caminho_arquivo)
+        salvar_csv_dicts(base_fiscal, caminho_fiscal)
+        salvar_csv_dicts(base_os_pendentes, caminho_os)
 
-        registros_com_nota = [item for item in base_final if limpar_texto(item["nota_id"])]
-        total_base_exportada = sum(to_float(item["valor_base_exportada"]) for item in registros_com_nota)
-
-        qtd_com_os = sum(1 for item in base_final if limpar_texto(item["codordemservico"]))
-        qtd_com_placa = sum(1 for item in base_final if limpar_texto(item["placa_final"]))
-        qtd_com_nota_servico = len(registros_com_nota)
-        qtd_sem_nota_servico = len(base_final) - qtd_com_nota_servico
+        total_fiscal = sum(to_float(item["valor_base_exportada"]) for item in base_fiscal)
+        total_os_pendente = sum(to_float(item["valor_total_faturado"]) for item in base_os_pendentes)
+        qtd_os_pendentes = len(base_os_pendentes)
+        qtd_os_com_placa = sum(1 for item in base_os_pendentes if limpar_texto(item.get("placa_final")))
 
         print("-" * 100)
-        print("Arquivo gerado com sucesso:")
-        print(caminho_arquivo)
+        print("Arquivos gerados com sucesso:")
+        print(caminho_fiscal)
+        print(caminho_os)
         print("-" * 100)
-        print(f"Registros base final      : {len(base_final):,}".replace(",", "."))
-        print(f"Registros com OS          : {qtd_com_os:,}".replace(",", "."))
-        print(f"Registros com placa       : {qtd_com_placa:,}".replace(",", "."))
-        print(f"Registros com nota serviço: {qtd_com_nota_servico:,}".replace(",", "."))
-        print(f"Registros sem nota serviço: {qtd_sem_nota_servico:,}".replace(",", "."))
-        print(f"Valor base exportada      : R$ {formatar_moeda_br(total_base_exportada)}")
+        print(f"Linhas fiscais oficiais   : {len(base_fiscal):,}".replace(",", "."))
+        print(f"Valor faturamento fiscal  : R$ {formatar_moeda_br(total_fiscal)}")
+        print(f"OS pendentes / abertas    : {qtd_os_pendentes:,}".replace(",", "."))
+        print(f"OS com placa identificada : {qtd_os_com_placa:,}".replace(",", "."))
+        print(f"Valor OS pendentes        : R$ {formatar_moeda_br(total_os_pendente)}")
         print("=" * 100)
         print("PROCESSO FINALIZADO")
         print("=" * 100)
