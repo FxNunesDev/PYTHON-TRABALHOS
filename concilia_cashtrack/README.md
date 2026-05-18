@@ -20,6 +20,8 @@ Esse processo consome tempo da area financeira, aumenta a chance de erro humano 
 
 O projeto automatiza o fluxo de conciliacao no Cashtrack a partir de arquivos OFX. Ele trata as descricoes bancarias, aplica regras de classificacao em YAML, preenche os campos da tela via automacao de navegador e bloqueia o salvamento quando algum campo critico nao foi confirmado.
 
+Quando uma linha sem regra e validada manualmente, a regra gerada entra na base aprendida e na base principal da execucao, para servir imediatamente nos proximos lancamentos.
+
 Principais capacidades:
 
 - leitura do OFX mais recente em uma pasta de entrada;
@@ -136,7 +138,25 @@ CASH_RULES_YAML=C:\caminho\para\Regras\regras_auto.yaml
 CASH_MAX_LINHAS=20
 CASH_AUTO_SALVAR=true
 CASH_KEEP_BROWSER_OPEN=true
+CASH_AUTO_APRENDER_PENDENTES=true
+CASH_AUTO_APRENDER_PENDENTES_TIMEOUT=90
+CASH_RULES_APRENDIDAS_YAML=C:\caminho\para\Regras\regras_aprendidas_auto.yaml
+CASH_FAST_MODE=true
+CASH_FIELD_SELECT_TIMEOUT=6
+CASH_FIELD_SELECT_RETRIES=1
+CASH_POST_SAVE_PAUSE=0.25
 ```
+
+Se o preenchimento estiver lento, o atalho mais simples e seguro e ativar `CASH_FAST_MODE=true`. Isso reduz os tempos de espera e corta retries longos no preenchimento de campos.
+
+### Aprendizado manual com timeout
+
+Quando `CASH_AUTO_APRENDER_PENDENTES=true`, o fluxo aguarda sua confirmacao em linhas sem regra.
+
+- se voce apenas deixar a automacao rodando, ela espera por ate `CASH_AUTO_APRENDER_PENDENTES_TIMEOUT` segundos;
+- se nao houver resposta nesse prazo, o sistema assume `SKIP` e segue para a proxima linha;
+- se voce preencher os dados, salvar e apertar `Enter`, a regra validada e persistida em `Regras/regras_aprendidas_auto.yaml` e tambem em `Regras/regras_auto.yaml`;
+- a regra validada tambem entra em memoria na mesma execucao, entao ja pode ser usada nas proximas linhas do mesmo OFX.
 
 ### 4. Executar automacao
 
