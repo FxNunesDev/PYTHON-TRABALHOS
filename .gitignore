@@ -21,3 +21,9 @@ diagnostics/
 data7_monitor/saida/
 **/saida/
 **/tmp_edge_pdf_profile/
+
+# Resumos locais de contexto do projeto
+RESUMO_CONTEXTO_PROJETO.json
+RESUMO_CONTEXTO_PROJETO.md
+**/RESUMO_CONTEXTO_PROJETO.json
+**/RESUMO_CONTEXTO_PROJETO.md
