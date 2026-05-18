@@ -57,6 +57,15 @@ def remover_documentos(texto: str) -> str:
     return _DOC_PAT.sub("", texto).strip()
 
 
+def _remover_marcadores_borda(texto: str) -> str:
+    """
+    Remove marcadores soltos no começo/fim, como "- " ou separadores repetidos.
+    """
+    texto = re.sub(r"^[\s\-_/|;:,.]+", "", texto or "")
+    texto = re.sub(r"[\s\-_/|;:,.]+$", "", texto or "")
+    return re.sub(r"\s+", " ", texto).strip()
+
+
 def extrair_nome_pix(detalhes: str) -> str:
     """
     Tenta extrair o nome/texto útil depois do PAGAMENTO PIX.
@@ -74,7 +83,7 @@ def extrair_nome_pix(detalhes: str) -> str:
     parte = remover_documentos(parte)
     parte = re.split(r"\s+-\s+PIX|\s+-\s+|\s+PIX$", parte)[0].strip()
     parte = re.sub(r"[^A-Z0-9 ]+", " ", parte)
-    parte = re.sub(r"\s+", " ", parte).strip()
+    parte = _remover_marcadores_borda(parte)
 
     if len(parte) < 3:
         return ""
@@ -98,7 +107,7 @@ def extrair_descricao_usuario(detalhes: str) -> str:
     s = re.sub(r"\s*-\s*PIX\s*$", "", s, flags=re.IGNORECASE).strip()
     s = remover_documentos(s)
     s = re.sub(r"[^A-Z0-9 /-]+", " ", s)
-    s = re.sub(r"\s+", " ", s).strip()
+    s = _remover_marcadores_borda(s)
 
     if not s:
         return ""
@@ -120,7 +129,7 @@ def limpar_descricao_para_exibicao(texto: str) -> str:
     texto = normalizar_texto(texto)
     texto = remover_documentos(texto)
     texto = re.sub(r"\s*-\s*PIX\s*$", "", texto, flags=re.IGNORECASE)
-    texto = re.sub(r"\s+", " ", texto).strip()
+    texto = _remover_marcadores_borda(texto)
     return texto
 
 

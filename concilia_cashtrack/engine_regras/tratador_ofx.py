@@ -84,7 +84,10 @@ def limpar_bordas(txt: str) -> str:
     Limpeza leve final.
     """
     txt = normalizar_texto(txt)
-    txt = txt.strip(" -_/|;:,.")
+    # Remove marcadores de borda que costumam sobrar no começo/fim
+    # Ex.: "- JUROS ITAU ..." -> "JUROS ITAU ..."
+    txt = re.sub(r"^[\s\-_/|;:,.]+", "", txt)
+    txt = re.sub(r"[\s\-_/|;:,.]+$", "", txt)
     txt = re.sub(r"\s+", " ", txt).strip()
     return txt
 

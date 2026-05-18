@@ -3,7 +3,7 @@ from typing import Any, Dict, List, Optional
 
 import yaml
 
-from engine_regras.normalizacao import normalizar_texto
+from engine_regras.normalizacao import limpar_descricao_para_exibicao, normalizar_texto, tokens_para_regra
 
 
 def carregar_yaml_regras(path: str) -> List[Dict[str, Any]]:
@@ -48,29 +48,42 @@ def match_regra(detalhes: str, regras: List[Dict[str, Any]]) -> Optional[Dict[st
     if not detalhes or not regras:
         return None
 
-    texto = normalizar_texto(detalhes)
+    texto_base = limpar_descricao_para_exibicao(detalhes) or str(detalhes or "").strip()
+    texto = normalizar_texto(texto_base)
+    texto_tokens = set(tokens_para_regra(texto_base))
 
     melhor = None
     melhor_score = -1
 
     for regra in regras:
-        tokens = regra.get("when_all") or []
+        tokens = []
+        vistos = set()
+        for token in (regra.get("when_all") or []):
+            nt = normalizar_texto(token)
+            if not nt or nt in vistos:
+                continue
+            vistos.add(nt)
+            tokens.append(nt)
+
         if not tokens:
             continue
 
-        ok = True
-        for token in tokens:
-            nt = normalizar_texto(token)
-            if nt not in texto:
-                ok = False
-                break
-
-        if not ok:
+        if any(token not in texto_tokens and token not in texto for token in tokens):
             continue
+
+        contexto = " ".join(
+            str(regra.get(campo) or "").strip()
+            for campo in ("exemplo_detalhes", "description", "descricao")
+            if str(regra.get(campo) or "").strip()
+        )
+        contexto_tokens = set(tokens_para_regra(contexto)) if contexto else set()
 
         stats = regra.get("stats") or {}
         n = int(float(stats.get("n", 0))) if stats.get("n", 0) else 0
-        score = len(tokens) * 100000 + n
+        score = len(tokens) * 1_000_000
+        score += len(tokens) * 10_000
+        score += len(contexto_tokens & texto_tokens) * 1_000
+        score += n
 
         if score > melhor_score:
             melhor = regra
