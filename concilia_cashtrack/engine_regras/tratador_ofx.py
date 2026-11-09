@@ -288,7 +288,71 @@ def limpar_memo_pix_marker(txt: str) -> Optional[str]:
         return ""
     if re.fullmatch(r"PAGAMENTO\s+PIX", bruto, flags=re.IGNORECASE):
         return ""
+    # Marcador "MESMA TIT(ULARIDADE)" (mesmo titular) nao agrega nada a descricao.
+    if re.fullmatch(
+        r"(?:PIX\s+EMITIDO\s+OUTRA\s+IF\s*-\s*)?MESMA\s+TIT(?:ULARIDADE)?\.?",
+        bruto,
+        flags=re.IGNORECASE,
+    ):
+        return ""
     return None
+
+
+# =========================================================
+# TRANSFERENCIAS ENTRE CONTAS
+# =========================================================
+
+# Ruido tecnico que os bancos/OpenFinance colocam nas transferencias.
+_TRANSF_TECNICOS_RE = re.compile(
+    r"""
+    (?:CR[ÉE]D|D[ÉE]B)\.?\s*TRANSF\.?\s*CONTAS   # CRED.TRANSF.CONTAS / DÉB.TRANSF.CONTAS
+    | INTERCREDIS
+    | MESMA\s+TIT(?:ULARIDADE)?\.?
+    | FAV\.?:
+    | REM\.?:
+    | PIX\s+EMITIDO\s+OUTRA\s+IF
+    | \|@
+    | @
+    """,
+    flags=re.IGNORECASE | re.VERBOSE,
+)
+
+# Numero tecnico no meio/fim ("- 3261").
+_TRANSF_NUM_RE = re.compile(r"\s*-\s*\d{3,}\b")
+
+# "TRANSF" humano: nao precedido por ponto/letra e nao seguido de ponto
+# (evita casar o TRANSF tecnico de "CRED.TRANSF.CONTAS").
+_TRANSF_HUMANO_RE = re.compile(r"(?<![.\w])TRANSF(?!\.)", flags=re.IGNORECASE)
+
+
+def padronizar_transferencia(txt: str) -> Optional[str]:
+    """Padroniza transferencias entre contas removendo o ruido do banco.
+
+    Mantem apenas o trecho humano a partir de "TRANSF". Ex.:
+
+        REM.: EMPRESA X TRANSF ENTRE CONTAS SICOOB CRED.TRANSF.CONTAS INTERCREDIS
+            -> TRANSF ENTRE CONTAS SICOOB
+
+        DÉB.TRANSF.CONTAS MESMA TIT.INTERCREDIS - FAV.: X|@TRANSF UNIDAS PARA SICOOB
+            -> TRANSF UNIDAS PARA SICOOB
+
+    Retorna ``None`` quando a descricao nao e uma transferencia.
+    """
+    if not txt:
+        return None
+
+    bruto = normalizar_texto(txt)
+    limpo = _TRANSF_TECNICOS_RE.sub(" ", bruto)
+    limpo = re.sub(r"\s+", " ", limpo).strip(" -.,;:|@")
+
+    match = _TRANSF_HUMANO_RE.search(limpo)
+    if not match:
+        return None
+
+    final = limpo[match.start():].strip(" -.,;:|@")
+    final = _TRANSF_NUM_RE.split(final, maxsplit=1)[0].strip(" -.,;:|@")
+    final = re.sub(r"\s+", " ", final).strip()
+    return final or None
 
 
 # =========================================================
@@ -304,9 +368,40 @@ def limpeza_leve_generica(txt: str) -> str:
     return txt
 
 
-def tratar_descricao_ofx(txt: str) -> str:
+# =========================================================
+# PADRONIZACAO DE FORNECEDORES CONHECIDOS
+# =========================================================
+
+# Alguns bancos mudam o NAME do titulo de um mes para outro. O Sicoob passou a
+# enviar apenas "LINQTELECOM <local>"; antes vinha o produto junto
+# ("INTERNET STG LINQTELECOM", "CD INTERNET LINQTELECOM"). As regras YAML sao
+# ancoradas no padrao antigo (INTERNET + local), entao convertemos de volta.
+# A chave e comparada no texto normalizado e exige match completo.
+_ALIASES_DESCRICAO = {
+    "LINQTELECOM CASA": "INTERNET CASA",
+    "LINQTELECOM OFICINA": "INTERNET STG",
+    "LINQTELECOM CD MOVIDA": "INTERNET CD MOVIDA",
+    "LINQTELECOM MOVIDA": "INTERNET MOVIDA",
+}
+
+
+def padronizar_descricao_conhecida(txt: str) -> str:
+    """Troca descricoes conhecidas pelo padrao usado nas regras YAML.
+
+    Retorna o proprio texto quando nao houver equivalencia, para nao alterar
+    descricoes que apenas contenham o fornecedor.
+    """
+    bruto = normalizar_texto(txt)
+    if not bruto:
+        return bruto
+    chave = normalizar_texto(bruto).upper()
+    return _ALIASES_DESCRICAO.get(chave, bruto)
+
+
+def _tratar_descricao_ofx_base(txt: str) -> str:
     """
     Ordem de prioridade:
+    0) Transferencia entre contas
     1) Pagamento Pix [doc] [texto]
     2) PIX EMITIDO OUTRA IF - PAGAMENTO PIX [doc] - [texto]
     3) DEB. TIT.COMPE EFETIVADO [texto]
@@ -320,6 +415,11 @@ def tratar_descricao_ofx(txt: str) -> str:
     # não mexer em recebimentos
     if eh_recebimento_pix(original):
         return limpeza_leve_generica(original)
+
+    # 0) Transferencia entre contas
+    transferencia = padronizar_transferencia(original)
+    if transferencia:
+        return transferencia
 
     # 1) Pagamento Pix [doc] [texto]
     tratado = extrair_texto_pagamento_pix(original)
@@ -338,6 +438,11 @@ def tratar_descricao_ofx(txt: str) -> str:
 
     # 4) fallback
     return limpeza_leve_generica(original)
+
+
+def tratar_descricao_ofx(txt: str) -> str:
+    """Limpa a descricao e aplica a padronizacao de fornecedores conhecidos."""
+    return padronizar_descricao_conhecida(_tratar_descricao_ofx_base(txt))
 
 
 # =========================================================

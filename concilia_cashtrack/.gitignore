@@ -5,6 +5,9 @@ venv/
 *.env
 rpa/.env
 
+# Perfil persistente do Playwright (contem cookies/sessao autenticada)
+.perfis_playwright/
+
 # Python
 __pycache__/
 *.py[cod]
@@ -34,6 +37,9 @@ diagnostics/
 Regras/regras_auto.yaml
 Regras/regras_aprendidas_auto.yaml
 Regras/regras_manual.yaml
+Regras/mapa_numera.json
+Regras/regras_auto_numera.yaml
+Regras/regras_aprendidas_numera.yaml
 
 # Artefatos de navegador/diagnostico
 *.png

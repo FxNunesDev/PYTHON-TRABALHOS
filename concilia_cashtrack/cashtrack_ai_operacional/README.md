@@ -12,6 +12,16 @@ Padronizar como a IA deve entender, corrigir e evoluir o projeto de conciliaçã
 - `scripts/`: utilitários Python para carregar contexto
 - `exemplos/`: exemplos práticos de uso
 
+### Skills disponíveis
+| Skill | Quando usar |
+| --- | --- |
+| `SKILL_yaml_classificacao_cashtrack.md` | Entender o matching por YAML |
+| `SKILL_insercao_regra_cashtrack.md` | Inserir regra nova (automática ou manual) |
+| `SKILL_validacao_pre_salvar.md` | Validar antes de salvar |
+| `SKILL_debug_dropdown_cashtrack.md` | Depurar falhas de dropdown |
+| `SKILL_logs_diagnosticos.md` | Padrão de logs e onde ficam as evidências |
+| `SKILL_limpeza_detalhes_cashtrack.md` | Limpeza do campo Detalhes |
+
 ## Como usar na prática
 
 ### Modo 1 — Manual

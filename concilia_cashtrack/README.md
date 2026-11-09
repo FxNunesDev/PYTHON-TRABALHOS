@@ -151,18 +151,62 @@ Se o preenchimento estiver lento, o atalho mais simples e seguro e ativar `CASH_
 
 ### Aprendizado manual com timeout
 
-Quando `CASH_AUTO_APRENDER_PENDENTES=true`, o fluxo aguarda sua confirmacao em linhas sem regra.
+Quando `CASH_AUTO_APRENDER_PENDENTES=true`, o fluxo aguarda voce classificar as linhas sem regra.
 
-- se voce apenas deixar a automacao rodando, ela espera por ate `CASH_AUTO_APRENDER_PENDENTES_TIMEOUT` segundos;
-- se nao houver resposta nesse prazo, o sistema assume `SKIP` e segue para a proxima linha;
-- se voce preencher os dados, salvar e apertar `Enter`, a regra validada e persistida em `Regras/regras_aprendidas_auto.yaml` e tambem em `Regras/regras_auto.yaml`;
-- a regra validada tambem entra em memoria na mesma execucao, entao ja pode ser usada nas proximas linhas do mesmo OFX.
+- se voce apenas deixar a automacao rodando, ela espera por ate `CASH_AUTO_APRENDER_PENDENTES_TIMEOUT` segundos e segue;
+- para aprender uma regra nova, **preencha os campos na tela e clique em Salvar no Cashtrack** — o sistema detecta o Salvar sozinho (via estado Livewire), sem precisar de ENTER no terminal;
+- ele recupera os IDs da classificacao (do formulario aberto ou do estado Livewire persistido apos o Salvar), valida os 5 campos obrigatorios e grava a regra em `Regras/regras_aprendidas_auto.yaml` e tambem em `Regras/regras_auto.yaml`;
+- a regra validada tambem entra em memoria na mesma execucao, entao ja pode ser usada nas proximas linhas do mesmo OFX;
+- se digitar `SKIP` no terminal, a linha fica pendente e a regra nao e criada.
+
+Fluxo da captura manual:
+
+```text
+Linha sem regra → preenche na tela → Salvar no navegador
+   → RPA detecta o Salvar (sem ENTER) → captura IDs (formulário ou Livewire)
+   → valida → grava nos 2 YAMLs → ativa em memória
+```
+
+> Nao e preciso pressionar ENTER: enquanto voce preenche e salva no navegador,
+> o terminal perde o foco, entao o ENTER nao chegaria no `input()`. O RPA monitora
+> o navegador e detecta a linha salva automaticamente.
 
 ### 4. Executar automacao
 
 ```bash
 python rpa/playwright_cashtrack.py
 ```
+
+## Auditoria e logs
+
+Cada execucao gera uma pasta `diagnostics/session_<data_hora>/` com a trilha completa:
+
+| Arquivo | Conteudo |
+| --- | --- |
+| `audit.jsonl` | **Trilha de auditoria** — linhas sem regra, regras aprendidas/rejeitadas, origem da captura dos IDs |
+| `timeline.jsonl` | Linha do tempo tecnica dos eventos e tempos |
+| `summary.json` | Resumo do lote (linhas salvas, status, medias, regras que mais falharam) |
+| `replay_cases.jsonl` | Casos para reproduzir falhas |
+| `artifacts/` | Screenshots, HTML e JSON de diagnostico |
+
+Em `aprendizado/` ficam os CSVs: `aprendizado_ofx.csv`, `fila_sem_regra.csv`,
+`fila_manual_confirmado.csv`.
+
+Para auditar uma linha basta procurar o txid em `audit.jsonl` e cruzar com os CSVs
+de `aprendizado/`.
+
+## Para agentes de IA (evolucao assistida)
+
+Este projeto tem documentacao propria para quem for alterar ou evoluir o codigo:
+
+- `AGENTS.md` — instrucoes obrigatorias de trabalho (leitura antes de editar, regras, validacao);
+- `cashtrack_ai_operacional/specs/` — especificacoes do fluxo e dos dropdowns;
+- `cashtrack_ai_operacional/skills/` — metodos de execucao (classificacao YAML, insercao de regra,
+  validacao pre-salvar, debug de dropdown, logs e diagnosticos);
+- `cashtrack_ai_operacional/prompts/` — modelos de prompt para usar com IA;
+- `cashtrack_ai_operacional/exemplos/` — exemplos praticos de uso.
+
+Qualquer IA (ou pessoa) deve ler `AGENTS.md` e os arquivos indicados la antes de alterar qualquer arquivo.
 
 ## Exemplo de regra YAML
 

@@ -1,7 +1,7 @@
 ﻿# selenium_cashtrack_v4.py
 # Python 3.10+
 #
-# DependÃªncias:
+# Dependências:
 #   pip install playwright python-dotenv pyyaml
 #
 # O que faz:
@@ -9,11 +9,11 @@
 # - (Opcional) Importa o OFX mais recente da pasta 01_EntradaOFX/ofx
 # - Abre /ofxreview
 # - Para cada linha (N primeiras):
-#     AÃ§Ãµes -> "Gasto"
-#     LÃª "detalhes" (histÃ³rico)
+#     Ações -> "Gasto"
+#     Lê "detalhes" (histórico)
 #     Aplica regras YAML (when_all) -> seta IDs (tipo_id, categoria_id, fornecedor_id, centro_id, forma_pagamento)
 #     Preenche os campos (Virtual Select vscomp) na ORDEM correta: Tipo -> Categoria -> Fornecedor -> Pagamento -> Centro
-#     Espera o botÃ£o "Salvar" (Livewire wire:click=salvarGasto) habilitar e clica
+#     Espera o botão "Salvar" (Livewire wire:click=salvarGasto) habilitar e clica
 #
 # .env esperado (exemplos):
 #   CASH_EMAIL=seuemail
@@ -33,8 +33,8 @@
 #   CASH_LABEL_CENTRO_CUSTO=Centro de custo
 #
 # IMPORTANTE (Cashtrack):
-# - Categoria depende do Tipo de gasto. Se tentar setar categoria sem setar tipo, dÃ¡ timeout.
-# - Por isso, se houver categoria_id na regra, esta automaÃ§Ã£o EXIGE tipo_id.
+# - Categoria depende do Tipo de gasto. Se tentar setar categoria sem setar tipo, dá timeout.
+# - Por isso, se houver categoria_id na regra, esta automação EXIGE tipo_id.
 #
 # ---- Estrutura recomendada do YAML ----
 # rules:
@@ -90,8 +90,13 @@ from engine_regras.tratador_ofx import (
     tratar_arquivo_ofx,
 )
 from engine_regras.normalizacao import (
+    e_token_especifico,
     limpar_descricao_para_exibicao,
+    stem_token,
+    tokens_nome,
     tokens_para_regra,
+    tokens_texto,
+    tokens_texto_stems,
 )
 
 # =========================
@@ -138,7 +143,7 @@ AUTO_APRENDER_PENDENTES = (
     os.getenv("CASH_AUTO_APRENDER_PENDENTES")
     or ("true" if sys.stdin.isatty() else "false")
 ).lower() in ("1", "true", "yes", "y")
-AUTO_APRENDER_PENDENTES_TIMEOUT = int(os.getenv("CASH_AUTO_APRENDER_PENDENTES_TIMEOUT") or "90")
+AUTO_APRENDER_PENDENTES_TIMEOUT = int(os.getenv("CASH_AUTO_APRENDER_PENDENTES_TIMEOUT") or "70")
 RULES_APRENDIDAS_YAML_PATH = (os.getenv("CASH_RULES_APRENDIDAS_YAML") or str(PROJECT_ROOT / "Regras" / "regras_aprendidas_auto.yaml")).strip()
 CURRENT_OFX_TRATADO_PATH: Optional[Path] = None
 OFX_MATCH_CACHE: Dict[str, Dict[str, Any]] = {}
@@ -148,17 +153,19 @@ DIAG_ARTIFACTS_DIR = DIAG_SESSION_DIR / "artifacts"
 DIAG_TIMELINE_PATH = DIAG_SESSION_DIR / "timeline.jsonl"
 DIAG_SUMMARY_PATH = DIAG_SESSION_DIR / "summary.json"
 DIAG_REPLAY_PATH = DIAG_SESSION_DIR / "replay_cases.jsonl"
+DIAG_AUDIT_PATH = DIAG_SESSION_DIR / "audit.jsonl"
+DIAG_RUN_LOG_PATH = DIAG_SESSION_DIR / "execucao.log"
 REPLAY_TXID = (os.getenv("CASH_REPLAY_TXID") or "").strip()
 REPLAY_DESCRICAO_RAW = (os.getenv("CASH_REPLAY_DESCRICAO") or "").strip()
 
-# Export opcional: salva o resultado do match (uma linha por transaÃ§Ã£o) para uso na conversÃ£o do OFX
+# Export opcional: salva o resultado do match (uma linha por transação) para uso na conversão do OFX
 EXPORT_MATCHES_CSV = False
 EXPORT_MATCHES_CSV_PATH = "export_matches.csv"
 
 
-# Mapa opcional: nome extraÃ­do do PIX -> fornecedor_id
+# Mapa opcional: nome extraído do PIX -> fornecedor_id
 FORNECEDOR_MAP_XLSX = (os.getenv("CASH_FORNECEDOR_MAP_XLSX") or "").strip()
-# Categoria padrÃ£o de abastecimento (do seu histÃ³rico): 130950
+# Categoria padrão de abastecimento (do seu histórico): 130950
 ABAST_CATEGORIA_ID = (os.getenv("CASH_ABAST_CATEGORIA_ID") or "130950").strip()
 ABAST_CENTRO_ID = (os.getenv("CASH_ABAST_CENTRO_ID") or "1626").strip()
 ABAST_TIPO_ID = (os.getenv("CASH_ABAST_TIPO_ID") or "1").strip()
@@ -166,7 +173,25 @@ ABAST_FORMA_PGTO = (os.getenv("CASH_ABAST_FORMA_PGTO") or "1").strip()
 ABAST_FORNECEDOR_MOVIDA_CD = os.getenv("CASH_ABAST_FORNECEDOR_MOVIDA_CD_ID", "").strip()
 ABAST_FORNECEDOR_STG = os.getenv("CASH_ABAST_FORNECEDOR_STG_ID", "").strip()
 ABAST_MATCH_TOKENS = [t.strip().upper() for t in (os.getenv("CASH_ABAST_MATCH_TOKENS") or "ABASTECIMENTO,GALAO").split(',') if t.strip()]
+# Contexto veicular: so confirma abastecimento quando ha sinal de combustivel/veiculo.
+ABAST_CONTEXT_TOKENS = [t.strip().upper() for t in (os.getenv("CASH_ABAST_CONTEXT_TOKENS") or "CARRO,CARROS,GALAO,STG,CD,POSTO,COMBUSTIVEL,DIESEL,GASOLINA,ETANOL").split(',') if t.strip()]
+# Exclusoes: transferencias/pagamentos que contem "ABASTECIMENTO" mas nao sao abastecimento.
+ABAST_EXCLUDE_TOKENS = [t.strip().upper() for t in (os.getenv("CASH_ABAST_EXCLUDE_TOKENS") or "TRANSF,INTERCREDIS,FAV,PIX EMITIDO OUTRA IF").split(',') if t.strip()]
 ABAST_ANOTAR_DETALHES = (os.getenv("CASH_ABAST_ANOTAR_DETALHES") or "false").lower() in ("1","true","yes","y")
+
+
+def _contexto_abastecimento(texto_normalizado: str) -> bool:
+    """True apenas para abastecimento real: token de abastecimento + contexto veicular,
+    e sem marcadores de transferencia/pagamento (ex.: 'ABASTECIMENTO FREELANDER')."""
+    if not texto_normalizado:
+        return False
+    if "ABASTEC" not in texto_normalizado:
+        return False
+    if not any(token in texto_normalizado for token in ABAST_MATCH_TOKENS):
+        return False
+    if any(token in texto_normalizado for token in ABAST_EXCLUDE_TOKENS):
+        return False
+    return any(token in texto_normalizado for token in ABAST_CONTEXT_TOKENS)
 
 LABEL_TIPO = os.getenv("CASH_LABEL_TIPO") or "Tipo de gasto"
 LABEL_CATEGORIA = os.getenv("CASH_LABEL_CATEGORIA") or "Categoria"
@@ -174,7 +199,7 @@ LABEL_FORNECEDOR = os.getenv("CASH_LABEL_FORNECEDOR") or "Fornecedor"
 LABEL_FORMA_PGTO = os.getenv("CASH_LABEL_FORMA_PGTO") or "Forma de pagamento"
 LABEL_CENTRO_CUSTO = os.getenv("CASH_LABEL_CENTRO_CUSTO") or "Centro de custo"
 
-# Defaults (fallback apenas para texto; para automaÃ§Ã£o robusta use IDs no YAML)
+# Defaults (fallback apenas para texto; para automação robusta use IDs no YAML)
 VAL_CATEGORIA = os.getenv("CASH_VAL_CATEGORIA") or ""
 VAL_FORNECEDOR = os.getenv("CASH_VAL_FORNECEDOR") or ""
 VAL_FORMA_PGTO = os.getenv("CASH_VAL_FORMA_PGTO") or ""
@@ -189,8 +214,8 @@ BTN_SALVAR_LIVEWIRE = (By.CSS_SELECTOR, "button[wire\\:click^='salvarGasto']")
 def alpine_select_by_data_value(driver, button_id: str, option_value: str, timeout: int = 12, label: str = ""):
     """
     Dropdown Alpine/Livewire:
-    - clica no botÃ£o (id fixo)
-    - acha opÃ§Ã£o pelo data-value
+    - clica no botão (id fixo)
+    - acha opção pelo data-value
     - clica e espera aplicar
     """
     btn_xpath = f"//*[@id='{button_id}']"
@@ -205,21 +230,21 @@ def alpine_select_by_data_value(driver, button_id: str, option_value: str, timeo
     except Exception:
         driver.execute_script("arguments[0].click();", btn)
 
-    # 2) espera opÃ§Ã£o aparecer
+    # 2) espera opção aparecer
     opt = WebDriverWait(driver, timeout).until(EC.presence_of_element_located((By.XPATH, opt_xpath)))
     WebDriverWait(driver, timeout).until(lambda d: opt.is_displayed())
 
-    # 3) clica na opÃ§Ã£o
+    # 3) clica na opção
     try:
         opt.click()
     except Exception:
         driver.execute_script("arguments[0].click();", opt)
 
-    # 4) dÃ¡ tempo do Alpine/Livewire atualizar o texto selecionado e re-render
+    # 4) dá tempo do Alpine/Livewire atualizar o texto selecionado e re-render
     time.sleep(0.25)
 
     if label:
-        log(f"âœ… {label} selecionado: {option_value}")
+        log(f"✅ {label} selecionado: {option_value}")
 
     return True
 
@@ -299,18 +324,20 @@ def _repair_text_block(texto: str) -> str:
 
 def _install_text_exception_hooks() -> None:
     def _excepthook(exc_type, exc, tb) -> None:
+        formatted = "".join(traceback.format_exception(exc_type, exc, tb))
         try:
-            formatted = "".join(traceback.format_exception(exc_type, exc, tb))
+            _append_run_log("EXCEÇÃO NÃO TRATADA:\n" + formatted)
             sys.stderr.buffer.write(_repair_text_block(formatted).encode("utf-8", errors="replace"))
             sys.stderr.buffer.flush()
         except Exception:
             sys.__excepthook__(exc_type, exc, tb)
 
     def _thread_excepthook(args) -> None:
+        formatted = "".join(
+            traceback.format_exception(args.exc_type, args.exc_value, args.exc_traceback)
+        )
         try:
-            formatted = "".join(
-                traceback.format_exception(args.exc_type, args.exc_value, args.exc_traceback)
-            )
+            _append_run_log("EXCEÇÃO EM THREAD:\n" + formatted)
             sys.stderr.buffer.write(_repair_text_block(formatted).encode("utf-8", errors="replace"))
             sys.stderr.buffer.flush()
         except Exception:
@@ -323,6 +350,21 @@ def _install_text_exception_hooks() -> None:
     threading.excepthook = _thread_excepthook
 
 
+def _append_run_log(texto: str) -> None:
+    """
+    Grava cada linha de log no arquivo execucao.log da sessão atual.
+
+    Garante que toda execução fique rastreável mesmo que o terminal
+    mostre mojibake ou o processo pare no meio.
+    """
+    try:
+        ensure_diag_session()
+        with open(DIAG_RUN_LOG_PATH, "a", encoding="utf-8") as f:
+            f.write(datetime.datetime.now().isoformat(timespec="seconds") + " | " + str(texto) + "\n")
+    except Exception:
+        pass
+
+
 def log(msg: str) -> None:
     texto = _repair_mojibake(msg)
     try:
@@ -333,6 +375,7 @@ def log(msg: str) -> None:
             sys.stdout.buffer.flush()
         except Exception:
             pass
+    _append_run_log(texto)
 
  
 def _safe_filename(s: str) -> str:
@@ -429,6 +472,24 @@ def timeline_event(event: str, **data: Any) -> None:
         "data": _json_safe(data),
     }
     append_jsonl(DIAG_TIMELINE_PATH, payload)
+
+
+def append_audit(evento: str, **dados: Any) -> None:
+    """
+    Registra um evento de auditoria no arquivo audit.jsonl da sessão atual.
+
+    A trilha de auditoria existe para responder, em qualquer execução:
+    - qual regra foi aplicada (ou por que não foi);
+    - qual regra foi aprendida manualmente e em quais arquivos foi gravada;
+    - qual origem da captura foi usada (formulário aberto ou estado Livewire);
+    - quais linhas ficaram sem regra ou foram rejeitadas.
+    """
+    payload = {
+        "ts": datetime.datetime.now().isoformat(timespec="seconds"),
+        "evento": evento,
+        "dados": _json_safe(dados),
+    }
+    append_jsonl(DIAG_AUDIT_PATH, payload)
 
 def write_summary_json(payload: Dict[str, Any]) -> None:
     try:
@@ -615,7 +676,7 @@ _SIGINT_HIT = {"hit": False, "when": None}
 def _sigint_handler(signum, frame):
     _SIGINT_HIT["hit"] = True
     _SIGINT_HIT["when"] = time.strftime("%H:%M:%S")
-    log(f"ðŸš¨ SIGINT recebido Ã s {_SIGINT_HIT['when']} (Ctrl+C).")
+    log(f"🚨 SIGINT recebido às {_SIGINT_HIT['when']} (Ctrl+C).")
 
 def install_sigint_debug():
     signal.signal(signal.SIGINT, _sigint_handler)
@@ -625,9 +686,9 @@ def install_sigint_debug():
 # =========================
 
 def start_driver_edge():
-    log("ðŸŒ Criando Edge driver (driver local)...")
+    log("🚀 Criando Edge driver (driver local)...")
     if not os.path.exists(EDGE_DRIVER_PATH):
-        raise FileNotFoundError(f"msedgedriver.exe nÃ£o encontrado em: {EDGE_DRIVER_PATH}")
+        raise FileNotFoundError(f"msedgedriver.exe não encontrado em: {EDGE_DRIVER_PATH}")
 
     options = EdgeOptions()
     options.add_argument("--start-maximized")
@@ -645,7 +706,7 @@ def start_driver_edge():
     driver.set_script_timeout(30)
     driver.implicitly_wait(0)
 
-    log("âœ… Edge driver iniciado com sucesso!")
+    log("✅ Edge driver iniciado com sucesso!")
     return driver
 
 # =========================
@@ -673,27 +734,27 @@ def normalizar_texto(s: str) -> str:
     s = s.upper().strip()
     s = unicodedata.normalize("NFKD", s)
     s = "".join(ch for ch in s if not unicodedata.combining(ch))  # remove acentos
-    s = " ".join(s.split())  # remove espaÃ§os duplicados
+    s = " ".join(s.split())  # remove espaços duplicados
     return s
 
 
 def extrair_nome_pix(detalhes: str) -> str:
     """
     Tenta extrair o 'nome' que aparece no texto do OFX/linha, depois do documento,
-    nos padrÃµes comuns do Cashtrack/OFX:
+    nos padrões comuns do Cashtrack/OFX:
       - '... PAGAMENTO PIX <doc> NOME - PIX'
       - '... PAGAMENTO PIX ***.123.456-** NOME - PIX'
-    Retorna string normalizada (MAIÃšSCULA).
+    Retorna string normalizada (MAIÚSCULA).
     """
     d = _norm_txt(detalhes)
     if "PAGAMENTO PIX" in d:
         part = d.split("PAGAMENTO PIX", 1)[1].strip()
     else:
-        # fallback: tenta apÃ³s 'PIX ' (Ãºltima ocorrÃªncia)
+        # fallback: tenta após 'PIX ' (última ocorrência)
         idx = d.rfind("PIX")
         part = d[idx+3:].strip() if idx >= 0 else d
 
-    # remove docs/cÃ³digos no inÃ­cio
+    # remove docs/códigos no início
     part = re.sub(r"^[0-9.\-\/ ]{5,}\s+", "", part).strip()
     part = re.sub(r"^\*+[\d.\-\/ ]+\*+\s+", "", part).strip()
     part = _DOC_PAT.sub("", part, count=1).strip()
@@ -715,14 +776,14 @@ def extrair_nome_pix(detalhes: str) -> str:
 
 def extrair_descricao_usuario_para_detalhes(detalhes: str) -> str:
     """
-    Extrai somente a descriÃ§Ã£o digitada pelo usuÃ¡rio no pagamento PIX,
+    Extrai somente a descrição digitada pelo usuário no pagamento PIX,
     removendo o prefixo do banco, CPF/CNPJ e o sufixo '- PIX'.
 
     Exemplos:
       'PIX EMITIDO ... ***.025.653-** ROSE SEMANAL - PIX' -> 'ROSE SEMANAL'
       'PIX EMITIDO ... 10.861.044 0001-60 CASA DO PINTOR - PIX' -> 'CASA DO PINTOR'
 
-    Se nÃ£o houver descriÃ§Ã£o Ãºtil apÃ³s o documento, devolve vazio para
+    Se não houver descrição útil após o documento, devolve vazio para
     deixar o preenchimento manual.
     """
     bruto = (detalhes or "").strip()
@@ -737,7 +798,7 @@ def extrair_descricao_usuario_para_detalhes(detalhes: str) -> str:
     part = s.split("PAGAMENTO PIX", 1)[1].strip()
     part = re.sub(r"\s*-\s*PIX\s*$", "", part, flags=re.IGNORECASE).strip()
 
-    # remove documento mascarado ou numÃ©rico do inÃ­cio
+    # remove documento mascarado ou numérico do início
     patterns = [
         r"^\*{3}\.\d{3}\.\d{3}-\*{2}\s+",
         r"^\d{2}\.\d{3}\.\d{3}\s+\d{4}-\d{2}\s+",
@@ -758,7 +819,7 @@ def extrair_descricao_usuario_para_detalhes(detalhes: str) -> str:
     part = re.sub(r"\s*-\s*PIX\s*$", "", part, flags=re.IGNORECASE).strip()
     part = re.sub(r"\s+", " ", part).strip()
 
-    # se nÃ£o sobrou descriÃ§Ã£o Ãºtil, deixa manual
+    # se não sobrou descrição útil, deixa manual
     if not part:
         return ""
     if _DOC_PAT.fullmatch(part):
@@ -780,10 +841,12 @@ def limpar_descricao_movimentacao(texto: str) -> str:
     cleaned = texto
     substitutions = [
         (r"^\s*-\s*", ""),
+        (r"^\s*PIX\s+EMITIDO\s+OUTRA\s+IF\s*-\s*", ""),
+        (r"^\s*MESMA\s+TIT(?:ULARIDADE)?\.?\s*-?\s*", ""),
         (r"^\s*PIX EMITIDO.*?PAGAMENTO PIX\s*", ""),
         (r"^\s*PAGAMENTO PIX\s*", ""),
-        (r"^\s*D[Ã‰E]B\.?\s*TIT\.?COMPE\s*EFETIVADO\s*-\s*", ""),
-        (r"^\s*D[Ã‰E]B\.?\s*PAGAMENTO DE BOLETO INTERCREDIS\s*-\s*", ""),
+        (r"^\s*D[ÉE]B\.?\s*TIT\.?COMPE\s*EFETIVADO\s*-\s*", ""),
+        (r"^\s*D[ÉE]B\.?\s*PAGAMENTO DE BOLETO INTERCREDIS\s*-\s*", ""),
         (r"^\s*PAGAMENTO DE BOLETO INTERCREDIS\s*-\s*", ""),
         (r"^\s*PAGAMENTO DE BOLETO\s*-\s*", ""),
         (r"\s*-\s*PIX\s*$", ""),
@@ -809,7 +872,7 @@ def limpar_detalhes_duplicados(texto: str) -> str:
         valor = re.sub(r"\s+", " ", valor)
         return valor
 
-    # Caso clÃ¡ssico: TEXTO - PIX TEXTO
+    # Caso clássico: TEXTO - PIX TEXTO
     match = re.match(r"^(.*?)\s*-\s*PIX\s+(.*?)$", texto, flags=re.IGNORECASE)
     if match:
         esquerda = match.group(1).strip()
@@ -832,7 +895,7 @@ def limpar_detalhes_duplicados(texto: str) -> str:
 
 
 def preencher_detalhes_exatos(driver, texto: str) -> bool:
-    """Substitui o campo detalhes pelo texto limpo do usuÃ¡rio."""
+    """Substitui o campo detalhes pelo texto limpo do usuário."""
     texto = (texto or "").strip()
     if not texto:
         return False
@@ -854,7 +917,7 @@ def carregar_mapa_fornecedor() -> None:
     Carrega um XLSX (duas colunas) com:
       - nome_extraido_pix
       - fornecedor_id_mode
-    Gerado a partir do seu histÃ³rico.
+    Gerado a partir do seu histórico.
     """
     global FORNECEDOR_MAP
     if not FORNECEDOR_MAP_XLSX:
@@ -865,7 +928,7 @@ def carregar_mapa_fornecedor() -> None:
         cols = [c.strip().lower() for c in df.columns]
         df.columns = cols
         if "nome_extraido_pix" not in cols or "fornecedor_id_mode" not in cols:
-            log("âš ï¸ Mapa XLSX nÃ£o tem colunas esperadas: nome_extraido_pix, fornecedor_id_mode")
+            log("⚠️ Mapa XLSX não tem colunas esperadas: nome_extraido_pix, fornecedor_id_mode")
             return
         m = {}
         for _, r in df.iterrows():
@@ -874,13 +937,13 @@ def carregar_mapa_fornecedor() -> None:
             if k and v:
                 m[k] = v
         FORNECEDOR_MAP = m
-        log(f"âœ… Mapa fornecedor PIX carregado: {len(FORNECEDOR_MAP)} entradas")
+        log(f"✅ Mapa fornecedor PIX carregado: {len(FORNECEDOR_MAP)} entradas")
     except Exception as e:
-        log(f"âš ï¸ Falha ao carregar mapa fornecedor PIX: {type(e).__name__} | {e}")
+        log(f"⚠️ Falha ao carregar mapa fornecedor PIX: {type(e).__name__} | {e}")
 
 def infer_fornecedor_id_por_pix(detalhes: str) -> str:
     """
-    Usa o mapa histÃ³rico para converter o nome extraÃ­do do PIX em fornecedor_id.
+    Usa o mapa histórico para converter o nome extraído do PIX em fornecedor_id.
     """
     if not FORNECEDOR_MAP:
         return ""
@@ -891,7 +954,7 @@ def infer_fornecedor_id_por_pix(detalhes: str) -> str:
 
 def anotar_detalhes(driver, texto: str) -> None:
     """
-    Acrescenta observaÃ§Ã£o no campo 'detalhes' para auditoria (sem apagar o original).
+    Acrescenta observação no campo 'detalhes' para auditoria (sem apagar o original).
     """
     if not texto:
         return
@@ -929,7 +992,7 @@ def close_overlays(driver) -> None:
         "//button[contains(.,'Entendi')]",
         "//button[contains(.,'OK')]",
         "//button[contains(.,'Fechar')]",
-        "//*[@role='dialog']//button[normalize-space()='Ã—' or normalize-space()='x' or normalize-space()='X']",
+        "//*[@role='dialog']//button[normalize-space()='×' or normalize-space()='x' or normalize-space()='X']",
         "//*[@role='dialog']//*[@aria-label='Close' or @aria-label='Fechar']",
     ]
     for xp in xpaths:
@@ -1031,7 +1094,7 @@ def _normalizar_valor_chave(texto: str) -> str:
 
 
 def carregar_mapa_ofx_tratado(caminho_ofx: Optional[Path]) -> Dict[str, Any]:
-    """Indexa o OFX tratado para busca rÃ¡pida por data/valor e reuso controlado de FITID."""
+    """Indexa o OFX tratado para busca rápida por data/valor e reuso controlado de FITID."""
     if not caminho_ofx:
         return {"rows": [], "by_key": {}, "used_fitids": set()}
 
@@ -1068,18 +1131,18 @@ def carregar_mapa_ofx_tratado(caminho_ofx: Optional[Path]) -> Dict[str, Any]:
         "used_fitids": set(),
     }
     OFX_MATCH_CACHE[chave_cache] = mapa_indexado
-    log(f"ðŸ§¾ OFX tratado indexado: {Path(caminho_ofx).name} | transaÃ§Ãµes={len(transacoes_indexadas)}")
+    log(f"🧾 OFX tratado indexado: {Path(caminho_ofx).name} | transações={len(transacoes_indexadas)}")
     return mapa_indexado
 
 
 def obter_detalhes_origem_ofx(row_data: Dict[str, str], caminho_ofx: Optional[Path]) -> Dict[str, str]:
     """
-    Localiza a transaÃ§Ã£o mais compatÃ­vel no OFX tratado.
+    Localiza a transação mais compatível no OFX tratado.
 
     Regra de prioridade:
     1) mesmo par data + valor
-    2) maior aderÃªncia textual com a descriÃ§Ã£o da linha da tela
-    3) evita reutilizar o mesmo FITID quando possÃ­vel
+    2) maior aderência textual com a descrição da linha da tela
+    3) evita reutilizar o mesmo FITID quando possível
     """
     mapa_ofx = carregar_mapa_ofx_tratado(caminho_ofx)
     data_linha = _normalizar_data_chave((row_data or {}).get("data", ""))
@@ -1138,12 +1201,12 @@ def obter_detalhes_origem_ofx(row_data: Dict[str, str], caminho_ofx: Optional[Pa
     }
 
 def get_visible_txids(driver):
-    """Retorna lista de txids visÃ­veis na tabela /ofxreview, na ordem."""
+    """Retorna lista de txids visíveis na tabela /ofxreview, na ordem."""
     rows = driver.find_elements(By.XPATH, "//tr[@*[name()='wire:key'] and starts-with(@*[name()='wire:key'],'row-')]")
     txids = []
     for r in rows:
         k = r.get_attribute("wire:key") or r.get_attribute("wire:key".replace(":", "\\:"))
-        # Ã s vezes o Selenium pega pelo get_attribute normal; se nÃ£o, tenta via JS
+        # às vezes o Selenium pega pelo get_attribute normal; se não, tenta via JS
         if not k:
             try:
                 k = driver.execute_script("return arguments[0].getAttribute('wire:key')", r)
@@ -1164,18 +1227,18 @@ def scroll_row_into_view(driver, txid: int):
 
 def get_row_details_text(driver, txid: int):
     """
-    Ajuste o xpath se necessÃ¡rio.
+    Ajuste o xpath se necessário.
     Pega o texto da coluna 'Detalhes' da linha.
     """
     row_xpath = f"//tr[@*[name()='wire:key']='row-{txid}']"
-    # tenta pegar a primeira cÃ©lula de texto (detalhes) â€” ajuste se sua tabela mudar
+    # tenta pegar a primeira célula de texto (detalhes) — ajuste se sua tabela mudar
     el = WebDriverWait(driver, 6).until(
         EC.presence_of_element_located((By.XPATH, row_xpath + "//td[2]"))
     )
     return (el.text or "").strip()
 
 def has_gasto_action(driver, txid: int):
-    """Checa se existe botÃ£o/aÃ§Ã£o 'Gasto' para esse txid."""
+    """Checa se existe botão/ação 'Gasto' para esse txid."""
     action_value = f"openTransaction({txid}, 'gasto')"
     xpath = f"//*[@*[name()='wire:click']=\"{action_value}\"]"
     els = driver.find_elements(By.XPATH, xpath)
@@ -1184,8 +1247,8 @@ def has_gasto_action(driver, txid: int):
 
 def limpar_descricao_pix(texto: str) -> str:
     """
-    Limpa a descriÃ§Ã£o PIX sem mexer na lÃ³gica principal do fluxo.
-    Prioriza a extraÃ§Ã£o do texto digitado pelo usuÃ¡rio; se nÃ£o encontrar,
+    Limpa a descrição PIX sem mexer na lógica principal do fluxo.
+    Prioriza a extração do texto digitado pelo usuário; se não encontrar,
     aplica apenas uma limpeza conservadora.
     """
     texto = (texto or "").strip()
@@ -1196,7 +1259,7 @@ def limpar_descricao_pix(texto: str) -> str:
 
 
 # =========================
-# Dropdown: AÃ§Ãµes -> openTransaction(txid,'gasto')
+# Dropdown: Ações -> openTransaction(txid,'gasto')
 # =========================
 
 def open_transaction_dropdown_action(driver, txid: int, tipo: str, timeout: int = 12):
@@ -1226,7 +1289,7 @@ def open_transaction_dropdown_action(driver, txid: int, tipo: str, timeout: int 
         "[wire\\\\:click*=\\"" + actionWire + "\\"]",
     ];
 
-    // 1) tenta encontrar a aÃ§Ã£o jÃ¡ renderizada na linha
+    // 1) tenta encontrar a ação já renderizada na linha
     for (const sel of actionSelector) {{
         const direct = row.querySelector(sel);
         if (direct) {{
@@ -1235,7 +1298,7 @@ def open_transaction_dropdown_action(driver, txid: int, tipo: str, timeout: int 
         }}
     }}
 
-    // 2) abre o botÃ£o "AÃ§Ãµes" da prÃ³pria linha
+    // 2) abre o botão "Ações" da própria linha
     const toggleCandidates = [
         ...row.querySelectorAll("#acoes"),
         ...row.querySelectorAll("td#acao button"),
@@ -1305,10 +1368,10 @@ def open_transaction_dropdown_action(driver, txid: int, tipo: str, timeout: int 
     """
 
     result = driver.execute_script(script)
-    log(f"ðŸ§ª open_transaction result txid={txid}: {result}")
+    log(f"🧪 open_transaction result txid={txid}: {result}")
 
     if not result or not result.get("ok"):
-        raise TimeoutException(f"Falha abrindo aÃ§Ã£o '{tipo}' do txid={txid}: {result}")
+        raise TimeoutException(f"Falha abrindo ação '{tipo}' do txid={txid}: {result}")
 
     time.sleep(0.5)
     return True
@@ -1316,7 +1379,7 @@ def open_transaction_dropdown_action(driver, txid: int, tipo: str, timeout: int 
 
 def debug_estado_formulario(driver, txid: int):
     """
-    DiagnÃ³stico do estado do form logo apÃ³s abrir a linha.
+    Diagnóstico do estado do form logo após abrir a linha.
     """
     try:
         snap = driver.execute_script("""
@@ -1344,7 +1407,7 @@ def debug_estado_formulario(driver, txid: int):
         """)
         log(f"🧪 SNAPSHOT txid={txid}: {snap}")
     except Exception as e:
-        log(f"âš ï¸ SNAPSHOT txid={txid} falhou: {type(e).__name__} | {e}")
+        log(f"⚠️ SNAPSHOT txid={txid} falhou: {type(e).__name__} | {e}")
 
     try:
         campos = driver.execute_script("""
@@ -1368,7 +1431,7 @@ def debug_estado_formulario(driver, txid: int):
         """)
         log(f"🧪 CAMPOS VISÍVEIS txid={txid}: {campos}")
     except Exception as e:
-        log(f"âš ï¸ CAMPOS txid={txid} falhou: {type(e).__name__} | {e}")
+        log(f"⚠️ CAMPOS txid={txid} falhou: {type(e).__name__} | {e}")
 
     try:
         comp = get_active_gasto_livewire_snapshot(driver)
@@ -1391,7 +1454,7 @@ def debug_estado_formulario(driver, txid: int):
 
 def _find_visible_action_menu_for_row(driver, txid: int):
     """
-    Procura o menu visÃ­vel da prÃ³pria linha.
+    Procura o menu visível da própria linha.
     Estrutura observada:
       td#acao -> div.inline-block.text-left -> button(seta) + div(menu)
     """
@@ -1407,7 +1470,7 @@ def _find_visible_action_menu_for_row(driver, txid: int):
         except Exception:
             pass
 
-    # fallback: menu visÃ­vel dentro da cÃ©lula de aÃ§Ã£o da linha
+    # fallback: menu visível dentro da célula de ação da linha
     candidates = driver.find_elements(
         By.XPATH,
         f"//tr[@*[name()='wire:key']='row-{txid}']//td[@id='acao']//*[self::div or self::section][@role='menu' or contains(@class,'shadow-lg')]"
@@ -1424,7 +1487,7 @@ def _find_visible_action_menu_for_row(driver, txid: int):
 
 def _find_action_button_in_menu(menu, txid: int, tipos_candidatos: list[str]):
     """
-    Acha o botÃ£o certo dentro do menu aberto.
+    Acha o botão certo dentro do menu aberto.
     Usa @*[name()='wire:click'] para evitar erro de namespace no XPath.
     """
     for tipo in tipos_candidatos:
@@ -1447,7 +1510,7 @@ def _find_action_button_in_menu(menu, txid: int, tipos_candidatos: list[str]):
 def _list_menu_actions(menu):
     """
     Retorna lista para debug:
-    texto + wire:click disponÃ­vel no menu.
+    texto + wire:click disponível no menu.
     """
     out = []
     try:
@@ -1487,7 +1550,7 @@ def normalize_text(s: str) -> str:
 def load_yaml_rules(path: str) -> List[Dict[str, Any]]:
     """Carrega, normaliza e ordena regras YAML por especificidade."""
     if not os.path.exists(path):
-        log(f"âš ï¸ YAML nÃ£o encontrado em: {path}")
+        log(f"⚠️ YAML não encontrado em: {path}")
         return []
 
     try:
@@ -1537,64 +1600,153 @@ def load_yaml_rules(path: str) -> List[Dict[str, Any]]:
         return regras_normalizadas
 
     except Exception as erro:
-        log(f"âŒ Falha ao ler YAML: {erro}")
+        log(f"❌ Falha ao ler YAML: {erro}")
         return []
 
 
-def match_rule(detalhes: str, rules: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
-    """Escolhe a melhor regra YAML usando tokens obrigatÃ³rios + contexto da regra."""
+def _tokens_normalizados_regra(regra: Dict[str, Any]) -> List[str]:
+    """Tokens normalizados e sem duplicatas do when_all (números são ignorados)."""
+    saida: List[str] = []
+    vistos = set()
+    for token in (regra.get("when_all") or []):
+        token_normalizado = normalize_text(str(token))
+        if not token_normalizado or token_normalizado in vistos or token_normalizado.isdigit():
+            continue
+        vistos.add(token_normalizado)
+        saida.append(token_normalizado)
+    return saida
+
+
+def _frequencia_tokens_regras(rules: List[Dict[str, Any]]) -> Dict[str, int]:
+    """
+    Document frequency: em quantas regras cada token aparece. Tokens raros
+    (nome do fornecedor) ganham mais peso que tokens genéricos (PECAS, LAVA...).
+    """
+    df: Dict[str, int] = {}
+    for regra in rules:
+        for token in set(_tokens_normalizados_regra(regra)):
+            df[token] = df.get(token, 0) + 1
+    return df
+
+
+def _token_presente(token: str, texto_normalizado: str, texto_stems: set, texto_tokens: set) -> bool:
+    """
+    Token de regra casa de forma exata (com normalização leve de plural).
+    Tokens longos (4+ letras) também casam por prefixo (SERV -> SERVICO,
+    PARC -> PARCIAL), sem deixar tokens curtos casarem por substring.
+    Representações com espaço/hífen (CNPJ) valem como substring.
+    """
+    if " " in token or "-" in token:
+        return token in texto_normalizado
+    st = stem_token(token)
+    if st in texto_stems:
+        return True
+    if len(token) >= 4:
+        return any(st in tt for tt in texto_tokens)
+    return False
+
+
+def _somente_digitos(valor: Any) -> str:
+    import re
+
+    return re.sub(r"\D", "", str(valor or ""))
+
+
+def _documentos_da_regra(regra: Dict[str, Any]) -> set:
+    """Documentos (CNPJ/CPF) explicitamente associados à regra, só dígitos."""
+    cadastrados = regra.get("documentos") or regra.get("cnpjs") or []
+    if isinstance(cadastrados, (str, int)):
+        cadastrados = [cadastrados]
+    documentos: set = set()
+    for valor in cadastrados:
+        digitos = _somente_digitos(valor)
+        if digitos:
+            documentos.add(digitos)
+    return documentos
+
+
+def match_rule_com_origem(
+    detalhes: str, rules: List[Dict[str, Any]]
+) -> tuple[Optional[Dict[str, Any]], str]:
+    """
+    Escolhe a melhor regra YAML priorizando tokens de fornecedor/pessoa e
+    devolve também a origem do match: 'token', 'documento' ou 'token+documento'.
+
+    PIX sem descrição do fornecedor costuma trazer apenas o CNPJ pago; nesse
+    caso a regra ancorada em `documentos`/`cnpjs` casa mesmo sem os tokens.
+    """
     if not detalhes or not rules:
-        return None
+        return None, ""
 
     texto_base = limpar_descricao_para_exibicao(detalhes) or str(detalhes or "").strip()
     texto_normalizado = normalize_text(texto_base)
-    texto_tokens = set(tokens_para_regra(texto_base))
+    texto_stems = tokens_texto_stems(texto_base)
+    texto_tokens = tokens_texto(texto_base)
+    texto_digitos = _somente_digitos(detalhes)
     melhor_regra: Optional[Dict[str, Any]] = None
     melhor_pontuacao = -1
+    melhor_origem = ""
 
     for regra_atual in rules:
-        tokens_obrigatorios = []
-        vistos_tokens = set()
-        for token_regra in (regra_atual.get("when_all") or []):
-            token_normalizado = normalize_text(str(token_regra))
-            if not token_normalizado or token_normalizado in vistos_tokens:
-                continue
-            vistos_tokens.add(token_normalizado)
-            tokens_obrigatorios.append(token_normalizado)
-
-        if not tokens_obrigatorios:
+        tokens_obrigatorios = _tokens_normalizados_regra(regra_atual)
+        documentos_regra = _documentos_da_regra(regra_atual)
+        if not tokens_obrigatorios and not documentos_regra:
             continue
 
-        tokens_presentes = [token for token in tokens_obrigatorios if token in texto_tokens or token in texto_normalizado]
-        if len(tokens_presentes) != len(tokens_obrigatorios):
-            continue
-
-        contexto_rule = " ".join(
-            str(regra_atual.get(campo) or "").strip()
-            for campo in ("exemplo_detalhes", "description", "descricao")
-            if str(regra_atual.get(campo) or "").strip()
+        tokens_ok = bool(tokens_obrigatorios) and not any(
+            not _token_presente(token, texto_normalizado, texto_stems, texto_tokens)
+            for token in tokens_obrigatorios
         )
-        contexto_tokens = set(tokens_para_regra(contexto_rule)) if contexto_rule else set()
-
-        pontuacao_regra = len(tokens_obrigatorios) * 1_000_000
-        pontuacao_regra += len(tokens_presentes) * 10_000
-        pontuacao_regra += len(contexto_tokens & texto_tokens) * 1_000
+        doc_ok = bool(documentos_regra) and any(
+            documento in texto_digitos for documento in documentos_regra
+        )
+        if not tokens_ok and not doc_ok:
+            continue
 
         estatisticas_regra = regra_atual.get("stats") or {}
         try:
-            pontuacao_regra += int(float(estatisticas_regra.get("n", 0)))
+            usos_regra = int(float(estatisticas_regra.get("n", 0)))
         except Exception:
-            pass
+            usos_regra = 0
+
+        pontuacao_regra = 0
+        if tokens_ok:
+            contexto_rule = " ".join(
+                str(regra_atual.get(campo) or "").strip()
+                for campo in ("exemplo_detalhes", "description", "descricao")
+                if str(regra_atual.get(campo) or "").strip()
+            )
+            contexto_tokens = tokens_texto(contexto_rule) if contexto_rule else set()
+
+            especificos = sum(1 for token in tokens_obrigatorios if e_token_especifico(token))
+            pontuacao_regra += especificos * 1_000_000
+            pontuacao_regra += len(tokens_obrigatorios) * 1_000
+            pontuacao_regra += len(contexto_tokens & texto_tokens) * 100
+            pontuacao_regra += usos_regra
+        if doc_ok:
+            # CNPJ/CPF é o sinal mais definitivo: vence token de nome.
+            pontuacao_regra += 9_000_000 + usos_regra
 
         if pontuacao_regra > melhor_pontuacao:
             melhor_regra = regra_atual
             melhor_pontuacao = pontuacao_regra
+            if tokens_ok and doc_ok:
+                melhor_origem = "token+documento"
+            elif doc_ok:
+                melhor_origem = "documento"
+            else:
+                melhor_origem = "token"
 
-    return melhor_regra
+    return melhor_regra, melhor_origem
+
+
+def match_rule(detalhes: str, rules: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """Escolhe a melhor regra YAML priorizando tokens de fornecedor/pessoa."""
+    return match_rule_com_origem(detalhes, rules)[0]
 
 def do_login(driver) -> None:
     if not EMAIL or not SENHA:
-        raise RuntimeError("CASH_EMAIL ou CASH_SENHA nÃ£o carregou do .env")
+        raise RuntimeError("CASH_EMAIL ou CASH_SENHA não carregou do .env")
 
     log("🔐 Abrindo login...")
     driver.get(URL_LOGIN)
@@ -1624,7 +1776,7 @@ def do_login(driver) -> None:
             EC.url_contains("dashboard"),
             EC.url_contains("/lancamento"),
             EC.url_contains("/ofxreview"),
-            EC.presence_of_element_located((By.XPATH, "//*[contains(.,'LanÃ§amentos') or contains(.,'Lancamentos')]")),
+            EC.presence_of_element_located((By.XPATH, "//*[contains(.,'Lançamentos') or contains(.,'Lancamentos')]")),
         )
     )
     log(f"✅ Pós-login. URL: {get_current_url_safe(driver)}")
@@ -1635,7 +1787,7 @@ def do_login(driver) -> None:
 
 def find_latest_ofx() -> str:
     """
-    Agora nÃ£o devolve mais o OFX bruto.
+    Agora não devolve mais o OFX bruto.
     Localiza o OFX bruto mais recente, gera o tratado e devolve o caminho do tratado.
     """
     pasta_entrada = PROJECT_ROOT / "01_EntradaOFX" / "ofx"
@@ -1654,8 +1806,8 @@ def find_latest_ofx() -> str:
 
 def _xpath_contains_text_ci(texto: str) -> str:
     """
-    Gera um XPath case-insensitive para localizar elementos pelo texto visÃ­vel.
-    MantÃ©m o seletor mais tolerante quando o site troca a tag ou a capitalizaÃ§Ã£o.
+    Gera um XPath case-insensitive para localizar elementos pelo texto visível.
+    Mantém o seletor mais tolerante quando o site troca a tag ou a capitalização.
     """
     texto_norm = texto.lower()
     return (
@@ -1753,7 +1905,7 @@ def abrir_modal_novo_ofx(driver, timeout: int = 30) -> None:
                 driver.execute_script("arguments[0].dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));", btn)
         try:
             WebDriverWait(driver, 8).until(_modal_ofx_visivel)
-            log("âœ… Modal Upload OFX abriu")
+            log("✅ Modal Upload OFX abriu")
             return
         except Exception:
             try:
@@ -1762,7 +1914,7 @@ def abrir_modal_novo_ofx(driver, timeout: int = 30) -> None:
                 pass
             time.sleep(0.6)
 
-    raise TimeoutException("NÃ£o consegui abrir modal Upload OFX")
+    raise TimeoutException("Não consegui abrir modal Upload OFX")
 
 
 def abrir_menu_importar_para_navegacao(driver, timeout: int = 20) -> None:
@@ -1834,7 +1986,7 @@ def ir_para_continuar_conciliacao(driver, timeout: int = 30) -> None:
     accept_cookies(driver, timeout=2)
     close_overlays(driver)
 
-    # 1) caminho preferencial: usar o prÃ³prio wire:navigate da pÃ¡gina
+    # 1) caminho preferencial: usar o próprio wire:navigate da página
     try:
         ok = driver.execute_script(
             """
@@ -1853,7 +2005,7 @@ def ir_para_continuar_conciliacao(driver, timeout: int = 30) -> None:
     except Exception:
         pass
 
-    # 2) fallback simples: navegar direto para a revisÃ£o
+    # 2) fallback simples: navegar direto para a revisão
     try:
         driver.get(OFXREVIEW_URL)
         WebDriverWait(driver, timeout).until(lambda d: "/ofxreview" in (get_current_url_safe(d) or ""))
@@ -1861,7 +2013,7 @@ def ir_para_continuar_conciliacao(driver, timeout: int = 30) -> None:
     except Exception:
         pass
 
-    # 3) fallback: tentar pelo menu Importar, se estiver disponÃ­vel
+    # 3) fallback: tentar pelo menu Importar, se estiver disponível
     try:
         abrir_menu_importar_para_navegacao(driver, timeout=10)
     except Exception:
@@ -1891,8 +2043,8 @@ def selecionar_banco(driver, banco_nome: str, timeout: int = 20) -> None:
         EC.visibility_of_element_located((By.ID, "selectBanco"))
     )
 
-    # O componente Ã© Alpine/Tailwind: botÃ£o abre um listbox com li[role='option'].
-    # Tentamos abrir duas vezes porque Ã s vezes o primeiro clique apenas recebe foco.
+    # O componente é Alpine/Tailwind: botão abre um listbox com li[role='option'].
+    # Tentamos abrir duas vezes porque às vezes o primeiro clique apenas recebe foco.
     for _ in range(2):
         safe_click(driver, gatilho)
         try:
@@ -2008,8 +2160,8 @@ def importar_ofx(driver, banco_nome: str, caminho_ofx: str) -> None:
 
 def limpar_descricao_pix(texto: str) -> str:
     """
-    Limpa a descriÃ§Ã£o PIX sem mexer na lÃ³gica principal do fluxo.
-    Prioriza a extraÃ§Ã£o do texto digitado pelo usuÃ¡rio; se nÃ£o encontrar,
+    Limpa a descrição PIX sem mexer na lógica principal do fluxo.
+    Prioriza a extração do texto digitado pelo usuário; se não encontrar,
     aplica apenas uma limpeza conservadora.
     """
     texto = (texto or "").strip()
@@ -2089,13 +2241,13 @@ def get_txid_from_row(row) -> int:
     wk = row.get_attribute("wire:key") or ""
     m = re.search(r"row-(\d+)", wk)
     if not m:
-        raise RuntimeError(f"wire:key nÃ£o encontrado na row: {wk}")
+        raise RuntimeError(f"wire:key não encontrado na row: {wk}")
     return int(m.group(1))
 
 
 def row_tem_acao_gasto(driver, txid: int) -> bool:
     """
-    Se a linha NÃƒO tiver o botÃ£o openTransaction(txid,'gasto'), Ã© quase certo que Ã© receita
+    Se a linha NÃO tiver o botão openTransaction(txid,'gasto'), é quase certo que é receita
     (ou um tipo diferente). Assim a gente pula antes de tentar abrir modal.
     """
     row_xpath = f"//tr[@*[name()='wire:key']='row-{txid}']"
@@ -2119,8 +2271,8 @@ def linha_parece_gasto(row_data: Dict[str, str]) -> bool:
 
 def get_active_gasto_livewire_snapshot(driver) -> dict:
     """
-    Retorna metadados do componente Livewire associado ao formulÃ¡rio de gasto visÃ­vel.
-    Prioriza o componente ancestral do botÃ£o "Salvar" ativo.
+    Retorna metadados do componente Livewire associado ao formulário de gasto visível.
+    Prioriza o componente ancestral do botão "Salvar" ativo.
     """
     try:
         data = driver.execute_script(
@@ -2189,7 +2341,7 @@ def get_ofxreview_livewire_snapshot(driver) -> dict:
 
 def wait_formulario_detalhes(driver, timeout: int = 20):
     """
-    Espera sinais reais do formulÃ¡rio aberto.
+    Espera sinais reais do formulário aberto.
     Aceita tanto 'detalhe' quanto 'detalhes'.
     """
     def _achar_form(d):
@@ -2230,7 +2382,7 @@ def wait_formulario_detalhes(driver, timeout: int = 20):
 
 def wait_formulario_preenchido(driver, timeout: int = 12):
     """
-    Espera o formulÃ¡rio ter conteÃºdo real.
+    Espera o formulário ter conteúdo real.
     """
     def _pronto(d):
         detalhe, valor = ler_form_detalhes_e_valor(d)
@@ -2296,7 +2448,7 @@ def extrair_tokens_fortes_contexto(texto: str) -> List[str]:
             continue
         if t.isdigit():
             if has_alpha:
-                # Quando a descriÃ§Ã£o jÃ¡ possui texto forte, ignorar nÃºmeros curtos/data
+                # Quando a descrição já possui texto forte, ignorar números curtos/data
                 continue
             if len(t) >= 5:
                 fortes.append(t)
@@ -2458,14 +2610,14 @@ def abrir_gasto_confirmado(driver, txid: int, desc_tabela: str, valor_linha: str
             detalhes, valor_form = ler_form_detalhes_e_valor(driver)
 
             if not detalhes:
-                # se o formulÃ¡rio abrir vazio, usa a descriÃ§Ã£o da linha como contexto inicial
+                # se o formulário abrir vazio, usa a descrição da linha como contexto inicial
                 detalhes = (desc_tabela or "").strip()
 
             if not valor_form:
                 valor_form = (valor_linha or "").strip()
 
             if not detalhes:
-                # fallback extra: tenta achar algum texto do formulÃ¡rio aberto
+                # fallback extra: tenta achar algum texto do formulário aberto
                 try:
                     painel = driver.find_element(By.XPATH, "//button[contains(@wire:click,'salvarGasto')]/ancestor::*[self::div or self::form][1]")
                     painel_txt = (painel.text or "").strip()
@@ -2487,19 +2639,19 @@ def abrir_gasto_confirmado(driver, txid: int, desc_tabela: str, valor_linha: str
 
         except Exception as e:
             last_err = e
-            log(f"âš ï¸ Contexto do formulÃ¡rio nÃ£o confirmou para txid={txid} (tentativa {attempt}/{tentativas}): {type(e).__name__}")
+            log(f"⚠️ Contexto do formulário não confirmou para txid={txid} (tentativa {attempt}/{tentativas}): {type(e).__name__}")
 
             try:
                 detalhes_atual, valor_atual = ler_form_detalhes_e_valor(driver)
-                log(f"ðŸ§¾ Form(detalhes lido): {detalhes_atual[:180] if detalhes_atual else '[vazio]'}")
-                log(f"ðŸ’° Form(valor lido): {valor_atual if valor_atual else '[vazio]'}")
+                log(f"🧾 Form(detalhes lido): {detalhes_atual[:180] if detalhes_atual else '[vazio]'}")
+                log(f"💰 Form(valor lido): {valor_atual if valor_atual else '[vazio]'}")
             except Exception:
                 pass
 
             fechar_formulario_aberto(driver)
             time.sleep(0.40 * attempt)
 
-    raise last_err if last_err else TimeoutException("Falha ao confirmar contexto do formulÃ¡rio")
+    raise last_err if last_err else TimeoutException("Falha ao confirmar contexto do formulário")
 
 
 def novo_perfil_linha(txid: int, step: int) -> Dict[str, Any]:
@@ -2519,6 +2671,7 @@ def novo_perfil_linha(txid: int, step: int) -> Dict[str, Any]:
         "linha_total": 0.0,
         "status": "",
         "rule_id": "",
+        "match_source": "",
     }
 
 def capture_line_state(driver, *, txid: int, passo: int, desc_tabela: str = "", valor_linha: str = "", valores: Optional[Dict[str, Any]] = None, row_data: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
@@ -2581,7 +2734,7 @@ def build_error_bundle(driver, tag: str, *, txid: int, passo: int, desc_tabela: 
     })
 
 def log_resumo_linha(perfil: Dict[str, Any]) -> None:
-    log("ðŸ“Š RESUMO DA LINHA")
+    log("📊 RESUMO DA LINHA")
     for key, label in [
         ("abrir_form_total", "Abrir/confirmar form"),
         ("match_regra_total", "Match regra"),
@@ -2596,11 +2749,13 @@ def log_resumo_linha(perfil: Dict[str, Any]) -> None:
         ("linha_total", "Linha total"),
     ]:
         val = float(perfil.get(key) or 0.0)
-        log(f"   â±ï¸ {label}: {val:.2f}s")
+        log(f"   ⏱️ {label}: {val:.2f}s")
     if perfil.get("status"):
-        log(f"   ðŸ“Œ Status: {perfil['status']}")
+        log(f"   📌 Status: {perfil['status']}")
     if perfil.get("rule_id"):
-        log(f"   ðŸ§© Regra: {perfil['rule_id']}")
+        log(f"   🧩 Regra: {perfil['rule_id']}")
+    if perfil.get("match_source"):
+        log(f"   🧭 Origem do match: {perfil['match_source']}")
 
 
 # =========================
@@ -3000,7 +3155,7 @@ def assert_field_visible_selected(driver, field_key: str, required: bool = True)
     text = str(field.get("text") or "").strip()
     value = str(field.get("value") or "").strip()
 
-    # textos que NÃƒO contam como seleÃ§Ã£o real
+    # textos que NÃO contam como seleção real
     placeholders = {
         "",
         "Selecione",
@@ -3014,19 +3169,19 @@ def assert_field_visible_selected(driver, field_key: str, required: bool = True)
         "Centro",
     }
 
-    # normalizaÃ§Ã£o simples para comparaÃ§Ã£o
+    # normalização simples para comparação
     text_norm = " ".join(text.split()).strip().lower()
     placeholders_norm = {" ".join(p.split()).strip().lower() for p in placeholders}
 
-    # Ã© vÃ¡lido se houver value real
+    # é válido se houver value real
     has_real_value = bool(value)
 
-    # ou texto real que nÃ£o seja placeholder
+    # ou texto real que não seja placeholder
     has_real_text = bool(text_norm) and text_norm not in placeholders_norm
 
     if required and not (has_real_value or has_real_text):
         raise TimeoutException(
-            f"Campo visÃ­vel nÃ£o refletiu seleÃ§Ã£o real: {field_key} | snapshot={field}"
+            f"Campo visível não refletiu seleção real: {field_key} | snapshot={field}"
         )
 
     return field
@@ -3134,7 +3289,7 @@ def try_set_field_by_candidate_ids(driver, field_ids: List[str], value: str, tim
     raise TimeoutException(f"Falha ao setar campo por ids candidatos={field_ids} value={value}")
 
 def _find_wrapper_fast_by_labels(driver, labels: List[str], root=None):
-    # Busca sem waits longos, limitada ao formulÃ¡rio aberto
+    # Busca sem waits longos, limitada ao formulário aberto
     search_xpaths = []
     for lb in labels:
         search_xpaths.extend([
@@ -3216,7 +3371,7 @@ def get_vscomp_container_by_label_text(driver, label_text: str, timeout: int = 2
             last_err = e
 
     if anchor is None:
-        raise TimeoutException(f"NÃ£o encontrei label/span/texto para: '{label_text}'") from last_err
+        raise TimeoutException(f"Não encontrei label/span/texto para: '{label_text}'") from last_err
 
     for up in [".", "..", "../..", "../../..", "../../../.."]:
         try:
@@ -3231,7 +3386,7 @@ def _get_visible_vscomp_dropbox(driver, timeout: int = 10):
     """
     VSComp cria um container do dropdown FORA do wrapper:
       <div class="vscomp-dropbox-container"> ... options ... </div>
-    Aqui pegamos o que estiver visÃ­vel (display != none).
+    Aqui pegamos o que estiver visível (display != none).
     """
     def _visible(el):
         try:
@@ -3245,18 +3400,18 @@ def _get_visible_vscomp_dropbox(driver, timeout: int = 10):
         boxes = driver.find_elements(By.CSS_SELECTOR, "div.vscomp-dropbox-container")
         vis = [b for b in boxes if _visible(b)]
         if vis:
-            # normalmente sÃ³ tem 1 visÃ­vel
+            # normalmente só tem 1 visível
             return vis[-1]
         last = boxes
         time.sleep(0.15)
 
-    raise TimeoutException("NÃ£o encontrei vscomp-dropbox visÃ­vel (dropdown nÃ£o abriu).")
+    raise TimeoutException("Não encontrei vscomp-dropbox visível (dropdown não abriu).")
 
 def open_vscomp(driver, wrapper, timeout: int = 10):
     close_overlays(driver)
     toggle = wrapper.find_element(By.CSS_SELECTOR, ".vscomp-toggle-button")
     safe_click(driver, toggle)
-    # espera aparecer um dropbox visÃ­vel
+    # espera aparecer um dropbox visível
     _get_visible_vscomp_dropbox(driver, timeout=timeout)
 
 
@@ -3316,9 +3471,9 @@ def _lookup_vscomp_label_by_value(driver, value: str) -> str:
 
 def _resolve_vscomp_label(driver, value: str, timeout: float = 2.0, poll: float = 0.12) -> str:
     """
-    Tenta descobrir o texto visÃ­vel associado a um data-value.
-    Em alguns combos o DOM sÃ³ materializa as opÃ§Ãµes depois que o dropdown abre,
-    entÃ£o vale tentar novamente por um curto perÃ­odo apÃ³s a abertura.
+    Tenta descobrir o texto visível associado a um data-value.
+    Em alguns combos o DOM só materializa as opções depois que o dropdown abre,
+    então vale tentar novamente por um curto período após a abertura.
     """
     value = str(value).replace(".0", "").strip()
     if not value:
@@ -3380,7 +3535,7 @@ def _close_vscomp(driver):
 
 def close_vscomp(driver, wrapper=None):
     """
-    Alias para compatibilidade com versÃµes antigas do script.
+    Alias para compatibilidade com versões antigas do script.
     Fecha o dropdown do VSComp via ESC.
     """
     _close_vscomp(driver)
@@ -3421,27 +3576,27 @@ def select_vscomp_value(driver, wrapper, value, timeout=20):
     label = _resolve_vscomp_label(driver, value, timeout=min(2.0, float(timeout)))
     label_aplicada = False
 
-    # 1) tenta via JS no <select> (mais rÃ¡pido)
+    # 1) tenta via JS no <select> (mais rápido)
     for v in candidates:
         if _set_select_via_js(driver, wrapper, v):
             return
 
-    # 2) abre o VSComp (Ã s vezes sÃ³ depois de abrir as opÃ§Ãµes aparecerem)
+    # 2) abre o VSComp (às vezes só depois de abrir as opções aparecerem)
     open_vscomp(driver, wrapper, timeout=timeout)
     time.sleep(0.12)
 
-    # re-tenta descobrir o rÃ³tulo depois de abrir o dropdown, quando o DOM
-    # costuma materializar as opÃ§Ãµes/labels de forma mais confiÃ¡vel.
+    # re-tenta descobrir o rótulo depois de abrir o dropdown, quando o DOM
+    # costuma materializar as opções/labels de forma mais confiável.
     if not label:
         label = _resolve_vscomp_label(driver, value, timeout=min(2.0, float(timeout)))
 
-    # 2.1) tenta de novo via JS (safe e rÃ¡pido)
+    # 2.1) tenta de novo via JS (safe e rápido)
     for v in candidates:
         if _set_select_via_js(driver, wrapper, v):
             close_vscomp(driver)
             return
 
-    # 3) acha o container de opÃ§Ãµes VISÃVEL (dropdown aberto)
+    # 3) acha o container de opções VISÍVEL (dropdown aberto)
     end_time = time.time() + timeout
     last_seen = {"values": [], "texts": []}
 
@@ -3480,7 +3635,7 @@ def select_vscomp_value(driver, wrapper, value, timeout=20):
                 except Exception:
                     pass
 
-            # tenta encontrar a opÃ§Ã£o por data-value (visÃ­vel)
+            # tenta encontrar a opção por data-value (visível)
             if found is None:
                 for v in candidates:
                     opts = cont.find_elements(By.CSS_SELECTOR, f".vscomp-option[data-value='{v}']")
@@ -3515,7 +3670,7 @@ def select_vscomp_value(driver, wrapper, value, timeout=20):
                 close_vscomp(driver)
                 return
 
-            # scroll incremental (necessÃ¡rio para carregar listas grandes)
+            # scroll incremental (necessário para carregar listas grandes)
             try:
                 driver.execute_script("arguments[0].scrollTop = arguments[0].scrollTop + 260;", cont)
             except Exception:
@@ -3527,7 +3682,7 @@ def select_vscomp_value(driver, wrapper, value, timeout=20):
 
     close_vscomp(driver)
     raise TimeoutException(
-        f"NÃ£o encontrei opÃ§Ã£o data-value={value} (tentou {candidates}) em {timeout}s | "
+        f"Não encontrei opção data-value={value} (tentou {candidates}) em {timeout}s | "
         f"amostra_values={last_seen['values']} | amostra_texts={last_seen['texts']}"
     )
 
@@ -3603,8 +3758,8 @@ def _append_rule_to_yaml(path: str, rule: Dict[str, Any]) -> bool:
 
 def _upsert_rule_in_memory(rules: List[Dict[str, Any]], rule: Dict[str, Any]) -> None:
     """
-    Insere a regra no topo da lista em memÃ³ria, removendo duplicatas pela mesma assinatura.
-    Isso faz a regra aprendida valer imediatamente no prÃ³ximo lanÃ§amento.
+    Insere a regra no topo da lista em memória, removendo duplicatas pela mesma assinatura.
+    Isso faz a regra aprendida valer imediatamente no próximo lançamento.
     """
     sig_new = (
         tuple(rule.get("when_all") or []),
@@ -3630,17 +3785,319 @@ def _upsert_rule_in_memory(rules: List[Dict[str, Any]], rule: Dict[str, Any]) ->
 
     rules.insert(0, rule)
 
-def _capturar_classificacao_manual(driver) -> Dict[str, str]:
-    snap = get_form_field_snapshot(driver)
-    tipo_txt = normalizar_texto((snap.get("tipo") or {}).get("text", ""))
-    forma_txt = normalizar_texto((snap.get("forma_pgto") or {}).get("text", ""))
-    return {
-        "tipo_id": _TIPO_TEXTO_TO_ID.get(tipo_txt, ""),
+_FORMA_ID_TO_TEXTO = {v: k for k, v in _FORMA_TEXTO_TO_ID.items()}
+
+_CAMPOS_LIVEWIRE_PATHS = {
+    "tipo_id": [
+        "tipogasto", "tipoGasto", "tipo_id", "tipoId", "bulkTipogasto",
+        "gastoForm.tipogasto", "gastoForm.tipoGasto", "gastoForm.tipo_id",
+        "form.tipogasto", "form.tipoGasto", "form.tipo_id",
+    ],
+    "categoria_id": [
+        "categoriaGasto", "categoria", "categoriaId", "categoria_id", "bulkCategoria",
+        "gastoForm.categoria", "gastoForm.categoria_id", "gastoForm.categoriaId",
+        "form.categoria", "form.categoria_id", "form.categoriaId",
+    ],
+    "fornecedor_id": [
+        "fornecedor", "fornecedor_id", "fornecedorId", "bulkFornecedor",
+        "gastoForm.fornecedor", "gastoForm.fornecedor_id", "gastoForm.fornecedorId",
+        "form.fornecedor", "form.fornecedor_id", "form.fornecedorId",
+    ],
+    "centro_id": [
+        "centro", "centro_id", "centroId", "bulkCentro",
+        "gastoForm.centro", "gastoForm.centro_id", "gastoForm.centroId",
+        "form.centro", "form.centro_id", "form.centroId",
+    ],
+    "forma_pagamento": [
+        "formaPagamento", "forma_pagamento", "formaPagamentoId", "forma_pagamento_id", "bulkFormaPagamento",
+        "gastoForm.formapagamento", "gastoForm.forma_pagamento", "gastoForm.formaPagamento", "gastoForm.formaPagamentoId",
+        "form.formapagamento", "form.forma_pagamento", "form.formaPagamento", "form.formaPagamentoId",
+    ],
+    "detalhes": [
+        "detalhe", "detalhes", "gastoForm.detalhe", "gastoForm.detalhes", "form.detalhe", "form.detalhes",
+    ],
+}
+
+_LISTAS_LIVEWIRE_LABEL_VALOR = (
+    "categoriasGastosInput", "categoriasGastos", "categorias",
+    "categoriasReceitas", "fornecedores", "fornecedorList",
+    "centros", "centrosCusto", "clientes", "tipogastos",
+    "bancos", "contas",
+)
+
+
+def _extrair_pares_label_valor(valor: Any) -> Dict[str, str]:
+    """
+    Converte listas Livewire (Collection) em mapa {label_normalizado: id}.
+    Estruturas suportadas:
+      [[{label,value},{s:'arr'}], [{label,value},{s:'arr'}], ...]
+      [{label,value}, {label,value}, ...]
+      {items: [...], class: ...}
+    """
+    pares: Dict[str, str] = {}
+
+    def _walk(v) -> None:
+        if isinstance(v, dict):
+            label = v.get("label") or v.get("text") or v.get("nome") or v.get("name")
+            val = v.get("value") or v.get("id") or v.get("codigo")
+            if label is not None and val is not None:
+                pares.setdefault(normalizar_texto(str(label)), str(val))
+            for sub in v.values():
+                if isinstance(sub, (dict, list)):
+                    _walk(sub)
+        elif isinstance(v, (list, tuple)):
+            for item in v:
+                _walk(item)
+
+    _walk(valor)
+    return pares
+
+
+def _resolver_id_campo(valor: Any, mapas_label: Dict[str, str]) -> str:
+    """
+    Resolve o id de um campo que pode vir como número, dict com id,
+    dict com label, ou texto da label (o id não aparece na tela, só no estado).
+    """
+    resultado = _extrair_id_de_valor(valor)
+    if resultado:
+        return resultado
+    if isinstance(valor, str):
+        texto = normalizar_texto(valor)
+        if texto in mapas_label:
+            return mapas_label[texto]
+    if isinstance(valor, dict):
+        for chave_label in ("label", "text", "nome", "name"):
+            lab = valor.get(chave_label)
+            if lab:
+                texto = normalizar_texto(str(lab))
+                if texto in mapas_label:
+                    return mapas_label[texto]
+    return ""
+
+
+def _capturar_de_ready_transactions(pack: Dict[str, Any], txid) -> Dict[str, str]:
+    """
+    Fallback pós-salvar: recupera a classificação de readyTransactions
+    (lista de transações salvas no estado Livewire).
+    Cobre tipo, forma de pagamento, fornecedor e centro; categoria só vem
+    do estado pré-salvar (categoriaGasto), pois não é gravada aqui.
+    """
+    if not txid:
+        return {}
+    alvo = str(txid)
+    saida: Dict[str, str] = {}
+    for root_name in ("snapshot_data", "canonical", "reactive", "ephemeral"):
+        root = pack.get(root_name)
+        if not isinstance(root, dict):
+            continue
+        rt = root.get("readyTransactions")
+        entries: List[Any] = []
+        if isinstance(rt, list):
+            if rt and isinstance(rt[0], list):
+                entries = rt[0]
+            else:
+                entries = rt
+        for item in entries:
+            if isinstance(item, list):
+                item = item[0] if item and isinstance(item[0], dict) else None
+            if not isinstance(item, dict):
+                continue
+            if str(item.get("ofx_transaction_id") or item.get("transaction_id") or "") != alvo:
+                continue
+            m = {
+                "tipo_id": "tipogasto",
+                "forma_pagamento": "formapagamento",
+                "fornecedor_id": "fornecedor_id",
+                "centro_id": "centro_id",
+                "detalhes": "detalhe",
+            }
+            for campo, chave in m.items():
+                v = item.get(chave)
+                if campo == "tipo_id":
+                    saida[campo] = _resolver_id_enum(v, TIPO_ID_TO_TEXTO, _TIPO_TEXTO_TO_ID)
+                elif campo == "forma_pagamento":
+                    saida[campo] = _resolver_id_enum(v, _FORMA_ID_TO_TEXTO, _FORMA_TEXTO_TO_ID)
+                else:
+                    saida[campo] = str(v or "").strip()
+            return saida
+    return saida
+
+
+def _extrair_id_de_valor(valor: Any) -> str:
+    """
+    Extrai um id numérico de valores do Livewire, que podem ser scalar,
+    dict ({"id": 123, "nome": ...}) ou lista de dicts.
+    """
+    if valor is None:
+        return ""
+    if isinstance(valor, (int, float)):
+        return str(int(valor))
+    if isinstance(valor, str):
+        s = valor.strip()
+        return s if s.isdigit() else ""
+    if isinstance(valor, dict):
+        for chave in (
+            "id", "value", "valor", "codigo", "key", "Id", "ID",
+            "id_categoria", "id_fornecedor", "id_centro",
+            "categoria_id", "fornecedor_id", "centro_id",
+        ):
+            if chave in valor:
+                resultado = _extrair_id_de_valor(valor.get(chave))
+                if resultado:
+                    return resultado
+        for sub in valor.values():
+            resultado = _extrair_id_de_valor(sub)
+            if resultado:
+                return resultado
+        return ""
+    if isinstance(valor, (list, tuple)):
+        for item in valor:
+            resultado = _extrair_id_de_valor(item)
+            if resultado:
+                return resultado
+        return ""
+    return ""
+
+
+def _resolver_id_enum(valor: Any, id_para_texto: Dict[str, str], texto_para_id: Dict[str, str]) -> str:
+    """
+    Resolve um campo enum (tipo / forma de pagamento) no Livewire.
+    O valor pode vir como id numérico ou como texto legível ("Pessoal", "PIX").
+    """
+    bruto = _extrair_id_de_valor(valor)
+    if bruto in id_para_texto:
+        return bruto
+    if isinstance(valor, str):
+        texto = normalizar_texto(valor)
+        if texto in texto_para_id:
+            return texto_para_id[texto]
+    return ""
+
+
+def _capturar_classificacao_via_livewire(driver=None, pack=None, txid=None) -> Dict[str, str]:
+    """
+    Recupera os IDs da classificação a partir do estado Livewire.
+
+    `pack` pode ser o estado capturado ANTES do Salvar (formulário aberto) ou
+    o estado atual; se ausente, lê do driver. Quando `txid` é informado e o
+    formulário já fechou, também tenta ler de readyTransactions como fallback.
+    """
+    if pack is None and driver is not None:
+        pack = get_livewire_state_pack(driver)
+    pack = pack if isinstance(pack, dict) else {}
+
+    saida = {
+        "tipo_id": "",
+        "categoria_id": "",
+        "fornecedor_id": "",
+        "centro_id": "",
+        "forma_pagamento": "",
+        "detalhes": "",
+    }
+
+    # Mapa label -> id construído a partir das listas disponíveis no pack.
+    mapas_label: Dict[str, str] = {}
+    for root_name in ("snapshot_data", "canonical", "reactive", "ephemeral"):
+        root = pack.get(root_name)
+        if not isinstance(root, dict):
+            continue
+        for lista_chave in _LISTAS_LIVEWIRE_LABEL_VALOR:
+            mapa = _extrair_pares_label_valor(root.get(lista_chave))
+            for k, v in mapa.items():
+                mapas_label.setdefault(k, v)
+
+    for root_name in ("snapshot_data", "canonical", "reactive", "ephemeral"):
+        root = pack.get(root_name)
+        if not isinstance(root, dict):
+            continue
+        for campo, caminhos in _CAMPOS_LIVEWIRE_PATHS.items():
+            if saida[campo]:
+                continue
+            for caminho in caminhos:
+                valor = _deep_get(root, caminho)
+                if valor is None:
+                    continue
+                if campo == "tipo_id":
+                    resultado = _resolver_id_enum(valor, TIPO_ID_TO_TEXTO, _TIPO_TEXTO_TO_ID)
+                elif campo == "forma_pagamento":
+                    resultado = _resolver_id_enum(valor, _FORMA_ID_TO_TEXTO, _FORMA_TEXTO_TO_ID)
+                elif campo == "detalhes":
+                    resultado = str(valor).strip() if isinstance(valor, str) else ""
+                else:
+                    resultado = _resolver_id_campo(valor, mapas_label)
+                if resultado:
+                    saida[campo] = resultado
+                    break
+
+    # Fallback pós-salvar: a transação salva aparece em readyTransactions.
+    if txid:
+        from_rt = _capturar_de_ready_transactions(pack, txid)
+        for campo, valor in from_rt.items():
+            if valor and not saida.get(campo):
+                saida[campo] = valor
+
+    return saida
+
+
+def _capturar_classificacao_manual(
+    driver,
+    snap_override: Optional[Dict[str, Any]] = None,
+    livewire_pack_override: Optional[Dict[str, Any]] = None,
+    txid=None,
+) -> Dict[str, str]:
+    snap = snap_override if isinstance(snap_override, dict) else get_form_field_snapshot(driver)
+    snap = snap if isinstance(snap, dict) else {}
+    tipo = snap.get("tipo") or {}
+    forma = snap.get("forma_pgto") or {}
+    detalhes_text = str((snap.get("detalhes") or {}).get("text") or "").strip()
+
+    tipo_valor = str(tipo.get("value") or "").strip()
+    tipo_id = tipo_valor if tipo_valor in TIPO_ID_TO_TEXTO else _TIPO_TEXTO_TO_ID.get(normalizar_texto(str(tipo.get("text") or "")), "")
+    forma_valor = str(forma.get("value") or "").strip()
+    forma_id = forma_valor if forma_valor in _FORMA_ID_TO_TEXTO else _FORMA_TEXTO_TO_ID.get(normalizar_texto(str(forma.get("text") or "")), "")
+
+    manual_ids = {
+        "tipo_id": tipo_id,
         "categoria_id": str((snap.get("categoria") or {}).get("value") or "").strip(),
         "fornecedor_id": str((snap.get("fornecedor") or {}).get("value") or "").strip(),
+        "fornecedor_texto": str((snap.get("fornecedor") or {}).get("text") or "").strip(),
         "centro_id": str((snap.get("centro") or {}).get("value") or "").strip(),
-        "forma_pagamento": _FORMA_TEXTO_TO_ID.get(forma_txt, ""),
+        "forma_pagamento": forma_id,
+        "texto_usuario": detalhes_text,
     }
+
+    campos_chave = ("tipo_id", "categoria_id", "fornecedor_id", "centro_id", "forma_pagamento")
+    dom_completo = all(manual_ids.get(k) for k in campos_chave)
+
+    origem = "formulario_aberto" if dom_completo else ""
+    if not dom_completo:
+        livewire_ids = _capturar_classificacao_via_livewire(
+            driver,
+            pack=livewire_pack_override,
+            txid=txid,
+        )
+        for campo in (*campos_chave, "detalhes"):
+            if not manual_ids.get(campo) and livewire_ids.get(campo):
+                manual_ids[campo] = livewire_ids[campo]
+        if not manual_ids.get("texto_usuario") and livewire_ids.get("detalhes"):
+            manual_ids["texto_usuario"] = livewire_ids["detalhes"]
+        if origem != "formulario_aberto":
+            origem = "estado_livewire"
+
+    campos_completos = all(manual_ids.get(k) for k in campos_chave)
+    if not origem:
+        origem = "formulario_aberto" if dom_completo else ("estado_livewire" if campos_completos else "incompleto")
+    manual_ids["origem"] = origem
+    append_audit(
+        "captura_classificacao_manual",
+        origem=origem,
+        campos_completos=campos_completos,
+        ids={
+            k: manual_ids.get(k, "") for k in campos_chave
+        },
+    )
+
+    return manual_ids
 
 
 def _input_com_timeout(prompt: str, timeout_segundos: int, default: str = "SKIP") -> str:
@@ -3663,6 +4120,250 @@ def _input_com_timeout(prompt: str, timeout_segundos: int, default: str = "SKIP"
     return str(resposta.get("valor") or default).strip()
 
 
+_terminal_fila = None
+_terminal_thread = None
+_terminal_lock = threading.Lock()
+
+
+def _iniciar_leitor_terminal() -> None:
+    """
+    Inicia (uma única vez) um leitor de terminal em segundo plano.
+    O leitor lê linhas do terminal e as coloca em uma fila compartilhada.
+    Isso funciona no terminal integrado do VSCode (ConPTY), onde o
+    msvcrt.kbhit() não enxerga o teclado.
+    """
+    global _terminal_fila, _terminal_thread
+    with _terminal_lock:
+        if _terminal_fila is None:
+            try:
+                import queue as _q
+                _terminal_fila = _q.Queue()
+            except Exception:
+                _terminal_fila = None
+        if _terminal_thread is None or not _terminal_thread.is_alive():
+            _terminal_thread = threading.Thread(target=_loop_terminal, daemon=True)
+            _terminal_thread.start()
+
+
+def _loop_terminal() -> None:
+    try:
+        while True:
+            try:
+                linha = sys.stdin.readline()
+            except Exception:
+                return
+            if not linha:  # EOF (entrada fechada/encerrada)
+                return
+            try:
+                if _terminal_fila is not None:
+                    _terminal_fila.put(str(linha or "").strip().upper())
+            except Exception:
+                pass
+    except Exception:
+        pass
+
+
+def _proxima_linha_terminal():
+    if _terminal_fila is None:
+        return None
+    try:
+        return _terminal_fila.get_nowait()
+    except Exception:
+        return None
+
+
+def _skip_digitado_no_terminal() -> bool:
+    """
+    Verifica de forma NÃO bloqueante se o usuário digitou SKIP no terminal.
+    Usa um leitor de fundo com fila (funciona no VSCode/ConPTY).
+    """
+    _iniciar_leitor_terminal()
+    while True:
+        linha = _proxima_linha_terminal()
+        if linha is None:
+            return False
+        if linha == "SKIP":
+            return True
+
+
+def _aguardar_enter_terminal(timeout_segundos: float = 600) -> None:
+    """
+    Aguarda o usuário pressionar ENTER no terminal. Usa o mesmo leitor de
+    fundo, evitando conflito de input() entre threads.
+    """
+    _iniciar_leitor_terminal()
+    fim = time.time() + max(1.0, float(timeout_segundos or 0))
+    while time.time() < fim:
+        if _proxima_linha_terminal() is not None:
+            return
+        time.sleep(0.5)
+
+
+def _aguardar_deteccao_salvar(driver, txid, timeout_segundos, intervalo_poll=0.5):
+    """
+    Aguarda até o usuário salvar a linha no navegador (detectado pelo fechamento
+    do formulário / mudança do openedTransaction no Livewire), digitar SKIP no
+    terminal, ou o tempo esgotar.
+
+    Não depende de ENTER no terminal: se o usuário preencher a tela e clicar em
+    Salvar no Cashtrack, o sistema percebe sozinho e captura os IDs.
+
+    IMPORTANTE: o estado Livewire é capturado ENQUANTO o formulário está aberto
+    (pré-salvar), pois depois do Salvar o Cashtrack reseta os campos para null.
+    É nesse estado que o componente guarda os IDs selecionados (categoriaGasto,
+    tipogasto/bulkTipogasto, fornecedor, centro), que não aparecem na tela.
+
+    Retorna (acao, ids):
+      - ('capturado', ids): linha salva e os 5 IDs recuperados (formulário aberto
+        ou estado Livewire persistido);
+      - ('skip', ids): usuário digitou SKIP;
+      - ('timeout', ids): tempo esgotou sem interação.
+    """
+    campos_chave = ("tipo_id", "categoria_id", "fornecedor_id", "centro_id", "forma_pagamento")
+
+    try:
+        before = get_active_gasto_livewire_snapshot(driver)
+        estava_aberto = str((before.get("data") or {}).get("openedTransaction") or "").strip() == str(txid)
+    except Exception:
+        estava_aberto = True
+
+    ultimo_snap: Optional[Dict[str, Any]] = None
+    ultimo_pack: Optional[Dict[str, Any]] = None
+    ultimo_pack_ts: float = 0.0
+    fim = time.time() + max(1.0, float(timeout_segundos or 0))
+    while time.time() < fim:
+        if _skip_digitado_no_terminal():
+            return "skip", {}
+
+        # guarda o último formulário aberto visto (fonte mais confiável: o que o
+        # usuário realmente selecionou na tela, mesmo que o Livewire não exponha)
+        try:
+            snap_form = get_form_field_snapshot(driver)
+            if isinstance(snap_form, dict) and any(
+                str((snap_form.get(k) or {}).get("value") or (snap_form.get(k) or {}).get("text") or "").strip()
+                for k in ("tipo", "categoria", "fornecedor", "centro", "forma_pgto")
+            ):
+                ultimo_snap = snap_form
+        except Exception:
+            pass
+
+        try:
+            snap = get_active_gasto_livewire_snapshot(driver)
+            aberto_agora = str((snap.get("data") or {}).get("openedTransaction") or "").strip() == str(txid)
+            if aberto_agora:
+                # Captura o estado Livewire PRÉ-SALVAR (o id não aparece na tela).
+                # Depois do Salvar o Cashtrack reseta os campos para null, então o
+                # estado precisa ser lido enquanto o formulário está aberto.
+                # Atualiza imediatamente quando algum campo é preenchido e, no
+                # mínimo, a cada 1.5s, para nunca ficar com um pack desatualizado.
+                data = snap.get("data") or {}
+                tem_campo = any(
+                    str(data.get(k) or "").strip()
+                    for k in (
+                        "tipogasto", "categoriaGasto", "fornecedor", "centro",
+                        "bulkTipogasto", "bulkCategoria", "bulkFornecedor", "bulkCentro",
+                    )
+                )
+                agora = time.time()
+                if tem_campo or (agora - ultimo_pack_ts) >= 1.5:
+                    pack = get_livewire_state_pack(driver)
+                    if isinstance(pack, dict) and pack:
+                        ultimo_pack = pack
+                        ultimo_pack_ts = agora
+            elif estava_aberto and not aberto_agora:
+                ids = _capturar_classificacao_manual(
+                    driver,
+                    snap_override=ultimo_snap,
+                    livewire_pack_override=ultimo_pack,
+                    txid=txid,
+                )
+                if all(ids.get(k) for k in campos_chave):
+                    log(f"🔎 [DIAG] Captura OK txid={txid} origem={ids.get('origem', '?')} ids={ {k: ids.get(k) for k in campos_chave} }")
+                    return "capturado", ids
+                _diagnosticar_captura_incompleta(driver, ultimo_snap, txid, ultimo_pack)
+                return "skip", ids
+        except Exception:
+            pass
+
+        time.sleep(intervalo_poll)
+
+    return "timeout", {}
+
+
+def _diagnosticar_captura_incompleta(driver, ultimo_snap, txid, ultimo_pack=None) -> None:
+    """
+    Quando a linha foi salva mas os IDs não vieram, grava o estado Livewire
+    completo e um resumo plano das chaves com valor, para mapear onde o
+    Cashtrack realmente guarda a classificação.
+    """
+    try:
+        pack = get_livewire_state_pack(driver)
+        plano = {}
+        for root in ("snapshot_data", "canonical", "reactive", "ephemeral"):
+            r = pack.get(root)
+            if isinstance(r, dict):
+                for chave, valor in _flat_map(r).items():
+                    if valor not in (None, "", [], {}):
+                        plano[f"{root}.{chave}"] = valor
+
+        # DIAGNÓSTICO DE TIPO/CATEGORIA: quando um tipo novo (ex.: hierárquico
+        # GASTOS > FINANCEIRO) não está no mapa fixo TIPO_ID_TO_TEXTO, a captura
+        # falha. Aqui extraímos os valores BRUTOS dos campos de classificação e as
+        # listas label->value disponíveis, para descobrir o value real do tipo e o
+        # id da categoria — sem depender do mapa estático de tipos.
+        campos_class = (
+            "tipogasto", "tipoGasto", "tipo", "bulkTipogasto",
+            "categoriaGasto", "categoria", "bulkCategoria",
+            "fornecedor", "bulkFornecedor", "centro", "bulkCentro",
+            "formaPagamento", "bulkFormaPagamento",
+        )
+        class_bruto: Dict[str, Any] = {}
+        listas_label_valor: Dict[str, Any] = {}
+        for root in ("snapshot_data", "canonical", "reactive", "ephemeral"):
+            r = pack.get(root)
+            if not isinstance(r, dict):
+                continue
+            for chave in campos_class:
+                v = r.get(chave)
+                if v not in (None, "", [], {}):
+                    class_bruto[f"{root}.{chave}"] = v
+            gf = r.get("gastoForm")
+            if isinstance(gf, list) and gf and isinstance(gf[0], dict):
+                gf = gf[0]
+            if isinstance(gf, dict):
+                for chave in ("tipogasto", "categoria_id", "fornecedor_id", "centro_id", "formapagamento"):
+                    v = gf.get(chave)
+                    if v not in (None, "", [], {}):
+                        class_bruto[f"{root}.gastoForm.{chave}"] = v
+            for chave, valor in r.items():
+                if any(t in str(chave).lower() for t in ("tipo", "categoria", "dre", "grupo")):
+                    pares = _extrair_pares_label_valor(valor)
+                    if pares:
+                        listas_label_valor[f"{root}.{chave}"] = pares
+
+        log(f"🔎 [DIAG] Captura incompleta txid={txid}. Chaves Livewire com valor: {json.dumps(plano, ensure_ascii=False)[:2500]}")
+        log(f"🔎 [DIAG] Campos de classificação BRUTOS (tipo/categoria/etc): {json.dumps(class_bruto, ensure_ascii=False, default=str)[:1500]}")
+        log(f"🔎 [DIAG] Listas tipo/categoria (label->value): {json.dumps(listas_label_valor, ensure_ascii=False, default=str)[:2000]}")
+        log(f"🔎 [DIAG] Último snapshot do formulário: {json.dumps(ultimo_snap, ensure_ascii=False, default=str)[:800]}")
+        dump_diag(driver, "captura_apos_salvar_incompleta", {
+            "txid": txid,
+            "ultimo_snapshot": ultimo_snap,
+            "livewire_plano": plano,
+            "classificacao_bruta": class_bruto,
+            "listas_label_valor": listas_label_valor,
+            "livewire_pack_pre_salvar": ultimo_pack,
+            "livewire_pack": pack,
+        })
+        append_audit(
+            "captura_incompleta_diag",
+            txid=txid,
+            chaves_livewire=list(plano.keys())[:60],
+            classificacao_bruta=class_bruto,
+        )
+    except Exception as e:
+        log(f"⚠️ Falha ao diagnosticar captura incompleta: {type(e).__name__} | {e}")
+
+
 def _promover_regra_validada(nova_regra: Dict[str, Any]) -> Dict[str, bool]:
     """
     Grava a regra validada na base aprendida e na base principal.
@@ -3674,7 +4375,75 @@ def _promover_regra_validada(nova_regra: Dict[str, Any]) -> Dict[str, bool]:
         resultado["principal"] = _append_rule_to_yaml(RULES_YAML_PATH, nova_regra)
     return resultado
 
-def _validar_regra_aprendida(texto_regra: str, ids: Dict[str, str]) -> tuple[bool, str, List[str], str]:
+_CNPJ_RE = re.compile(
+    r"(?<!\d)(\d{2}[.]\d{3}[.]\d{3}[/ ]\d{4}-\d{2}|\d{2}[.]\d{3}[.]\d{3}[-]\d{4})(?!\d)"
+)
+
+
+def _extrair_cnpj_completo_repr(texto: str) -> str:
+    """
+    Extrai o CNPJ completo (14 digitos) do texto e devolve na representacao
+    compativel com o texto_normalizado do matcher (espacos entre grupos e
+    hifen antes do DV). Nunca fragmenta em partes numericas isoladas.
+    Ex.: '36.658.108/0001-13' -> '36 658 108 0001-13'
+    """
+    for m in _CNPJ_RE.finditer(texto or ""):
+        digitos = re.sub(r"\D", "", m.group(1))
+        if len(digitos) == 14:
+            return f"{digitos[:2]} {digitos[2:5]} {digitos[5:8]} {digitos[8:12]}-{digitos[12:14]}"
+    return ""
+
+
+def _tokens_para_when_all_aprendida(
+    fornecedor_texto: str,
+    texto_base: str,
+    regras_existentes: Optional[List[Dict[str, Any]]] = None,
+) -> List[str]:
+    """
+    Define os tokens da regra aprendida priorizando o NOME DO FORNECEDOR
+    (rótulo selecionado na tela). Assim a regra fica ancorada no fornecedor
+    (ex.: GT PECAS, CENTRO OESTE PECAS, AILTON PRODUTOS) e nunca em token
+    genérico isolado (ex.: [PECAS]), que sequestra lançamentos de terceiros.
+    """
+    texto_tokens = tokens_texto(texto_base)
+
+    def _presentes(tokens: List[str]) -> List[str]:
+        saida: List[str] = []
+        for token in tokens:
+            nt = normalizar_texto(token)
+            if nt and nt in texto_tokens and nt not in saida:
+                saida.append(nt)
+        return saida
+
+    nome_label = tokens_nome(fornecedor_texto)
+    if nome_label:
+        nome = _presentes(nome_label)
+        if not nome:
+            # O rótulo do fornecedor existe mas não aparece na descrição.
+            # Salvar tokens genéricos aqui recriaria regras do tipo [PECAS].
+            return []
+        return nome[:4]
+
+    # Sem rótulo de fornecedor: usa os tokens mais específicos da descrição,
+    # recusando token genérico isolado.
+    descricao = tokens_para_regra(texto_base)
+    df = _frequencia_tokens_regras(regras_existentes or [])
+    especificos = [t for t in descricao if e_token_especifico(t)]
+    candidatos = especificos or descricao
+    if not candidatos:
+        return []
+    candidatos = sorted(candidatos, key=lambda t: (df.get(t, 0), -len(t)))
+    if len(candidatos) == 1 and not e_token_especifico(candidatos[0]):
+        return []
+    return candidatos[:2]
+
+
+def _validar_regra_aprendida(
+    texto_regra: str,
+    ids: Dict[str, str],
+    fornecedor_texto: str = "",
+    regras_existentes: Optional[List[Dict[str, Any]]] = None,
+) -> tuple[bool, str, List[str], str]:
     ids_limpos = {str(chave): str(valor or "").strip() for chave, valor in (ids or {}).items()}
     faltando = [
         campo
@@ -3686,30 +4455,40 @@ def _validar_regra_aprendida(texto_regra: str, ids: Dict[str, str]) -> tuple[boo
 
     texto_base = limpar_descricao_para_exibicao(texto_regra or "") or str(texto_regra or "").strip()
     if not texto_base:
-        return False, "texto da regra vazio apÃ³s limpeza", [], ""
+        return False, "texto da regra vazio após limpeza", [], ""
 
-    tokens = tokens_para_regra(texto_base)
-    if not tokens:
-        return False, "texto sem tokens Ãºteis para when_all", [], texto_base
-
-    texto_normalizado = normalizar_texto(texto_base)
-    tokens_validos: List[str] = []
-    for token in tokens:
-        token_normalizado = normalizar_texto(token)
-        if token_normalizado and token_normalizado in texto_normalizado and token_normalizado not in tokens_validos:
-            tokens_validos.append(token_normalizado)
+    tokens_validos = _tokens_para_when_all_aprendida(
+        fornecedor_texto,
+        texto_base,
+        regras_existentes,
+    )
 
     if not tokens_validos:
-        return False, "tokens extraÃ­dos nÃ£o ficaram vÃ¡lidos apÃ³s a validaÃ§Ã£o", [], texto_base
+        cnpj_repr = _extrair_cnpj_completo_repr(texto_regra or texto_base)
+        if cnpj_repr:
+            return True, "", [cnpj_repr], texto_base
+        return False, "sem tokens úteis (fornecedor/descrição) para when_all", [], texto_base
 
     return True, "", tokens_validos, texto_base
 
 
-def _montar_regra_aprendida(texto_regra: str, ids: Dict[str, str]) -> tuple[Optional[Dict[str, Any]], str]:
-    valido, motivo, tokens_validos, texto_base = _validar_regra_aprendida(texto_regra, ids)
+def _montar_regra_aprendida(
+    texto_regra: str,
+    ids: Dict[str, str],
+    texto_contexto: str = "",
+    fornecedor_texto: str = "",
+    regras_existentes: Optional[List[Dict[str, Any]]] = None,
+) -> tuple[Optional[Dict[str, Any]], str]:
+    valido, motivo, tokens_validos, texto_base = _validar_regra_aprendida(
+        texto_regra,
+        ids,
+        fornecedor_texto=fornecedor_texto,
+        regras_existentes=regras_existentes,
+    )
     if not valido:
         return None, motivo
 
+    exemplo = (texto_contexto or "").strip() or texto_base[:120]
     rid = f"AUTO_LEARN_{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}"
     return {
         "id": rid,
@@ -3722,7 +4501,7 @@ def _montar_regra_aprendida(texto_regra: str, ids: Dict[str, str]) -> tuple[Opti
             "forma_pagamento": str(ids["forma_pagamento"]).strip(),
         },
         "stats": {"n": 1},
-        "exemplo_detalhes": texto_base[:120],
+        "exemplo_detalhes": exemplo[:120],
     }, ""
 
 def get_vscomp_wrapper_by_field_id(driver, field_id: str, timeout: int = 10):
@@ -3862,7 +4641,7 @@ def _set_vscomp_host_value_by_field_id(driver, field_id: str, value: str, timeou
 
 def select_vscomp_value_by_field_id(driver, field_id: str, value: str, timeout: int = 15):
     """
-    Seleciona uma opÃ§Ã£o do VSComp usando o id fixo do campo + data-value da opÃ§Ã£o
+    Seleciona uma opção do VSComp usando o id fixo do campo + data-value da opção
     e confirma que o valor foi realmente aplicado no host.
     """
     value = str(value).replace(".0", "").strip()
@@ -3985,7 +4764,7 @@ def select_vscomp_value_by_field_id(driver, field_id: str, value: str, timeout: 
 
                     time.sleep(0.20)
 
-                    # forÃ§a eventos no host para o componente reagir
+                    # força eventos no host para o componente reagir
                     try:
                         driver.execute_script(
                             """
@@ -4016,7 +4795,7 @@ def select_vscomp_value_by_field_id(driver, field_id: str, value: str, timeout: 
                     except Exception:
                         pass
 
-                    # confirmaÃ§Ã£o real de aplicaÃ§Ã£o
+                    # confirmação real de aplicação
                     def _valor_aplicado(d):
                         try:
                             host_now, wrapper_now = get_vscomp_wrapper_by_field_id(d, field_id, timeout=3)
@@ -4026,7 +4805,7 @@ def select_vscomp_value_by_field_id(driver, field_id: str, value: str, timeout: 
                             if host_value == value:
                                 return True
 
-                            # fallback: Ã s vezes texto do wrapper reflete a escolha
+                            # fallback: às vezes texto do wrapper reflete a escolha
                             selected_values = wrapper_now.find_elements(By.CSS_SELECTOR, ".vscomp-value")
                             for sv in selected_values:
                                 txt = str(sv.text or "").strip()
@@ -4072,7 +4851,7 @@ def select_vscomp_value_by_field_id(driver, field_id: str, value: str, timeout: 
         pass
 
     raise TimeoutException(
-        f"NÃ£o encontrei/apliquei value={value} no campo '{field_id}' | amostra={last_seen}"
+        f"Não encontrei/apliquei value={value} no campo '{field_id}' | amostra={last_seen}"
     )
 
 
@@ -4091,12 +4870,12 @@ def select_tipo_gasto_listbox(driver, tipo_id: str, timeout: int = 15) -> None:
     """
     Seleciona o Tipo de gasto num listbox (Alpine/Tailwind), ex:
     <button id="selectTipoGasto" aria-haspopup="listbox" aria-expanded="...">...</button>
-    OpÃ§Ãµes aparecem como <ul role="listbox"> ... <li role="option">TEXTO</li>
+    Opções aparecem como <ul role="listbox"> ... <li role="option">TEXTO</li>
     """
     tipo_id = str(tipo_id).replace(".0", "").strip()
     texto = TIPO_ID_TO_TEXTO.get(tipo_id, "").strip()
     if not texto:
-        raise ValueError(f"tipo_id invÃ¡lido/sem mapeamento: {tipo_id}")
+        raise ValueError(f"tipo_id inválido/sem mapeamento: {tipo_id}")
 
     btn = WebDriverWait(driver, timeout).until(
         EC.element_to_be_clickable((By.ID, "selectTipoGasto"))
@@ -4109,7 +4888,7 @@ def select_tipo_gasto_listbox(driver, tipo_id: str, timeout: int = 15) -> None:
         EC.presence_of_element_located((By.XPATH, "//*[@role='listbox']"))
     )
 
-    # clica na opÃ§Ã£o pelo texto
+    # clica na opção pelo texto
     opt_xpath = (
         "//*[@role='listbox']"
         f"//*[(@role='option' or self::li or self::button or self::div)"
@@ -4121,41 +4900,41 @@ def select_tipo_gasto_listbox(driver, tipo_id: str, timeout: int = 15) -> None:
     driver.execute_script("arguments[0].scrollIntoView({block:'center'});", opt)
     driver.execute_script("arguments[0].click();", opt)
 
-    # O fechamento visual do listbox costuma ser mais lento que a seleÃ§Ã£o em si.
-    # Espera sÃ³ uma janela curta e segue, porque a validaÃ§Ã£o final acontece no salvar.
+    # O fechamento visual do listbox costuma ser mais lento que a seleção em si.
+    # Espera só uma janela curta e segue, porque a validação final acontece no salvar.
     try:
         WebDriverWait(driver, min(timeout, 1.5)).until(
             lambda d: (d.find_element(By.ID, "selectTipoGasto").get_attribute("aria-expanded") in (None, "false"))
         )
     except TimeoutException:
-        log("âš ï¸ Tipo selecionado; fechamento visual demorou, seguindo sem travar.")
+        log("⚠️ Tipo selecionado; fechamento visual demorou, seguindo sem travar.")
 
 
 def selecionar_tipo_e_categoria(driver, tipo_wrapper, cat_wrapper, tipo_value: str, categoria_value: str, timeout: int = 12):
     """
     Seleciona Tipo e depois Categoria no VSComp sem esperar 60s.
-    EstratÃ©gia:
+    Estratégia:
       1) seleciona tipo
-      2) espera curta pela categoria ficar "pronta" (habilitada / opÃ§Ãµes disponÃ­veis)
-      3) seleciona categoria com retry rÃ¡pido
+      2) espera curta pela categoria ficar "pronta" (habilitada / opções disponíveis)
+      3) seleciona categoria com retry rápido
     """
     # 1) seleciona tipo (normal)
     select_vscomp_value(driver, tipo_wrapper, tipo_value, timeout=timeout)
 
-    # 2) espera categoria "pronta": tenta 3 sinais rÃ¡pidos (sem depender de texto mudar)
+    # 2) espera categoria "pronta": tenta 3 sinais rápidos (sem depender de texto mudar)
     def _categoria_pronta(_d):
         try:
             # sinal A: wrapper ainda existe
             if cat_wrapper is None:
                 return False
 
-            # sinal B: botÃ£o do vscomp da categoria estÃ¡ habilitado/clicÃ¡vel
+            # sinal B: botão do vscomp da categoria está habilitado/clicável
             btn = cat_wrapper.find_element(By.CSS_SELECTOR, "button")
             if not btn.is_enabled():
                 return False
 
-            # sinal C: ao abrir, aparece lista/opÃ§Ãµes (muitos VSComp geram div[role=listbox] / li[role=option])
-            # Tentativa leve: abre e fecha rÃ¡pido
+            # sinal C: ao abrir, aparece lista/opções (muitos VSComp geram div[role=listbox] / li[role=option])
+            # Tentativa leve: abre e fecha rápido
             try:
                 btn.click()
             except Exception:
@@ -4172,10 +4951,10 @@ def selecionar_tipo_e_categoria(driver, tipo_wrapper, cat_wrapper, tipo_value: s
     try:
         WebDriverWait(driver, min(timeout, 8)).until(_categoria_pronta)
     except TimeoutException:
-        # nÃ£o trava: sÃ³ segue e tenta selecionar mesmo assim (com retry)
-        log("âš ï¸ Categoria demorou para ficar pronta; tentando selecionar mesmo assim...")
+        # não trava: só segue e tenta selecionar mesmo assim (com retry)
+        log("⚠️ Categoria demorou para ficar pronta; tentando selecionar mesmo assim...")
 
-    # 3) selecionar categoria com retry rÃ¡pido
+    # 3) selecionar categoria com retry rápido
     last = None
     for attempt in range(1, FIELD_SELECT_RETRIES + 1):
         try:
@@ -4183,10 +4962,10 @@ def selecionar_tipo_e_categoria(driver, tipo_wrapper, cat_wrapper, tipo_value: s
             return
         except (TimeoutException, StaleElementReferenceException) as e:
             last = e
-            log(f"âš ï¸ Falha selecionando Categoria (tentativa {attempt}/{FIELD_SELECT_RETRIES}); retry rÃ¡pido...")
+            log(f"⚠️ Falha selecionando Categoria (tentativa {attempt}/{FIELD_SELECT_RETRIES}); retry rápido...")
             time.sleep(FIELD_RETRY_PAUSE * attempt)
 
-    raise TimeoutException(f"Falha ao selecionar categoria apÃ³s retries: {last}")
+    raise TimeoutException(f"Falha ao selecionar categoria após retries: {last}")
 
 
 def _get_wrapper_any_label(driver, labels: List[str], timeout_each: int = 3):
@@ -4254,16 +5033,16 @@ def centro_de_custo_confirmado(driver, centro_id: str) -> bool:
         valor_visual = str(campo_centro.get("value") or "").strip()
         texto_visual = str(campo_centro.get("text") or "").strip()
 
-        # 1) confirmaÃ§Ã£o visual direta pelo value
+        # 1) confirmação visual direta pelo value
         if valor_visual == centro_id:
             return True
 
-        # 2) confirmaÃ§Ã£o visual mÃ­nima por texto nÃ£o vazio pode ser usada sÃ³ para log,
-        #    mas NÃƒO Ã© suficiente para aprovar sozinho sem o ID correto
+        # 2) confirmação visual mínima por texto não vazio pode ser usada só para log,
+        #    mas NÃO é suficiente para aprovar sozinho sem o ID correto
         if texto_visual:
-            log(f"â„¹ï¸ Centro com texto visÃ­vel, mas sem confirmaÃ§Ã£o por ID. text='{texto_visual}' esperado_id='{centro_id}'")
+            log(f"ℹ️ Centro com texto visível, mas sem confirmação por ID. text='{texto_visual}' esperado_id='{centro_id}'")
 
-        # 3) confirmaÃ§Ã£o Livewire
+        # 3) confirmação Livewire
         livewire = get_active_gasto_livewire_snapshot(driver)
         dados = livewire.get("data", {}) if isinstance(livewire, dict) else {}
 
@@ -4293,14 +5072,14 @@ def centro_de_custo_confirmado(driver, centro_id: str) -> bool:
             return True
 
         log(
-            f"âŒ Centro de custo NÃƒO confirmado | esperado={centro_id} "
+            f"❌ Centro de custo NÃO confirmado | esperado={centro_id} "
             f"| visual_value='{valor_visual}' | visual_text='{texto_visual}' "
             f"| livewire={sorted(candidatos_normalizados)}"
         )
         return False
 
     except Exception as e:
-        log(f"âŒ Falha ao confirmar centro de custo: {type(e).__name__} | {e}")
+        log(f"❌ Falha ao confirmar centro de custo: {type(e).__name__} | {e}")
         return False
     
 
@@ -4316,11 +5095,11 @@ def fornecedor_confirmado(driver, fornecedor_id: str) -> bool:
         valor_visual = str(campo_fornecedor.get("value") or "").strip()
         texto_visual = str(campo_fornecedor.get("text") or "").strip()
 
-        # 1) confirmaÃ§Ã£o visual direta
+        # 1) confirmação visual direta
         if valor_visual == fornecedor_id:
             return True
 
-        # 2) confirmaÃ§Ã£o Livewire
+        # 2) confirmação Livewire
         livewire = get_active_gasto_livewire_snapshot(driver)
         dados = livewire.get("data", {}) if isinstance(livewire, dict) else {}
 
@@ -4351,14 +5130,14 @@ def fornecedor_confirmado(driver, fornecedor_id: str) -> bool:
             return True
 
         log(
-            f"âŒ Fornecedor NÃƒO confirmado | esperado={fornecedor_id} "
+            f"❌ Fornecedor NÃO confirmado | esperado={fornecedor_id} "
             f"| visual_value='{valor_visual}' | visual_text='{texto_visual}' "
             f"| livewire={sorted(candidatos_normalizados)}"
         )
         return False
 
     except Exception as e:
-        log(f"âŒ Falha ao confirmar fornecedor: {type(e).__name__} | {e}")
+        log(f"❌ Falha ao confirmar fornecedor: {type(e).__name__} | {e}")
         return False
 
 
@@ -4412,7 +5191,7 @@ def sync_gasto_livewire_state(driver, valores: Optional[Dict[str, str]] = None) 
                     ? window.Livewire.all()
                     : [];
 
-                // tenta achar pelo botÃ£o salvar visÃ­vel
+                // tenta achar pelo botão salvar visível
                 const btn = Array.from(document.querySelectorAll("button")).find(el => {
                     const wc = (el.getAttribute && el.getAttribute("wire:click")) || "";
                     return isVisible(el) && wc.includes("salvarGasto");
@@ -4454,7 +5233,7 @@ def sync_gasto_livewire_state(driver, valores: Optional[Dict[str, str]] = None) 
             if (!comp || !comp.$wire || typeof comp.$wire.set !== "function") {
                 done({
                     ok: false,
-                    erro: "Componente Livewire nÃ£o encontrado ou sem $wire.set",
+                    erro: "Componente Livewire não encontrado ou sem $wire.set",
                     wireId
                 });
                 return;
@@ -4616,7 +5395,7 @@ def sync_gasto_livewire_state(driver, valores: Optional[Dict[str, str]] = None) 
             "before_focus": _state_focus(before_pack),
         }
         timeline_event("livewire_sync_erro", erro=result["erro"], valores=valores)
-        log(f"âŒ sync_gasto_livewire_state falhou: {result['erro']}")
+        log(f"❌ sync_gasto_livewire_state falhou: {result['erro']}")
         return result
     
 
@@ -4629,7 +5408,7 @@ def clicar_salvar_livewire(driver, timeout: int = 25, valores: Optional[Dict[str
     # trava fornecedor
     if fornecedor_id_esperado:
         if not fornecedor_confirmado(driver, fornecedor_id_esperado):
-            log(f"âŒ Salvar bloqueado na validaÃ§Ã£o final: fornecedor nÃ£o confirmado | esperado={fornecedor_id_esperado}")
+            log(f"❌ Salvar bloqueado na validação final: fornecedor não confirmado | esperado={fornecedor_id_esperado}")
             dump_active_gasto_diag(
                 driver,
                 "salvar_bloqueado_validacao_final_fornecedor",
@@ -4644,7 +5423,7 @@ def clicar_salvar_livewire(driver, timeout: int = 25, valores: Optional[Dict[str
     # trava centro
     if centro_id_esperado:
         if not centro_de_custo_confirmado(driver, centro_id_esperado):
-            log(f"âŒ Salvar bloqueado: centro de custo nÃ£o confirmado | esperado={centro_id_esperado}")
+            log(f"❌ Salvar bloqueado: centro de custo não confirmado | esperado={centro_id_esperado}")
             dump_active_gasto_diag(
                 driver,
                 "salvar_bloqueado_centro_nao_confirmado",
@@ -4656,16 +5435,16 @@ def clicar_salvar_livewire(driver, timeout: int = 25, valores: Optional[Dict[str
             )
             return False
 
-    # 2) Aguarda botÃ£o habilitar
+    # 2) Aguarda botão habilitar
     try:
         btn = wait_btn_salvar_habilitar(driver, timeout=timeout)
     except Exception:
         sync = sync_gasto_livewire_state(driver, valores=valores)
-        log(f"âš ï¸ Salvar desabilitado; apÃ³s sync Livewire: {sync}")
+        log(f"⚠️ Salvar desabilitado; após sync Livewire: {sync}")
 
-        # Revalida fornecedor apÃ³s sync
+        # Revalida fornecedor após sync
         if fornecedor_id_esperado and not fornecedor_confirmado(driver, fornecedor_id_esperado):
-            log(f"âŒ Salvar bloqueado na tentativa {t}: fornecedor nÃ£o confirmado | esperado={fornecedor_id_esperado}")
+            log(f"❌ Salvar bloqueado na tentativa {t}: fornecedor não confirmado | esperado={fornecedor_id_esperado}")
             dump_active_gasto_diag(
                 driver,
                 f"salvar_bloqueado_tentativa_{t}_fornecedor_nao_confirmado",
@@ -4677,9 +5456,9 @@ def clicar_salvar_livewire(driver, timeout: int = 25, valores: Optional[Dict[str
             )
             return False
 
-        # Revalida centro apÃ³s sync
+        # Revalida centro após sync
         if centro_id_esperado and not centro_de_custo_confirmado(driver, centro_id_esperado):
-            log(f"âŒ Salvar bloqueado apÃ³s sync: centro de custo nÃ£o confirmado | esperado={centro_id_esperado}")
+            log(f"❌ Salvar bloqueado após sync: centro de custo não confirmado | esperado={centro_id_esperado}")
             dump_active_gasto_diag(
                 driver,
                 "salvar_bloqueado_centro_nao_confirmado_pos_sync",
@@ -4687,7 +5466,7 @@ def clicar_salvar_livewire(driver, timeout: int = 25, valores: Optional[Dict[str
                     "valores": valores,
                     "sync": sync,
                     "centro_id_esperado": centro_id_esperado,
-                    "motivo": "centro_de_custo_confirmado retornou False apÃ³s sync do Livewire",
+                    "motivo": "centro_de_custo_confirmado retornou False após sync do Livewire",
                 },
             )
             return False
@@ -4696,7 +5475,7 @@ def clicar_salvar_livewire(driver, timeout: int = 25, valores: Optional[Dict[str
             time.sleep(0.5)
             btn = wait_btn_salvar_habilitar(driver, timeout=min(8, timeout))
         except Exception as e2:
-            log(f"âŒ Salvar NÃƒO habilitou: {type(e2).__name__} | {e2}")
+            log(f"❌ Salvar NÃO habilitou: {type(e2).__name__} | {e2}")
             dump_active_gasto_diag(
                 driver,
                 "salvar_nao_habilitou_analise",
@@ -4708,10 +5487,10 @@ def clicar_salvar_livewire(driver, timeout: int = 25, valores: Optional[Dict[str
             )
             return False
 
-    # 3) Ãšltima trava antes do clique
+    # 3) Última trava antes do clique
     if centro_id_esperado:
         if not centro_de_custo_confirmado(driver, centro_id_esperado):
-            log(f"âŒ Salvar bloqueado na validaÃ§Ã£o final: centro de custo nÃ£o confirmado | esperado={centro_id_esperado}")
+            log(f"❌ Salvar bloqueado na validação final: centro de custo não confirmado | esperado={centro_id_esperado}")
             dump_active_gasto_diag(
                 driver,
                 "salvar_bloqueado_validacao_final_centro",
@@ -4723,7 +5502,7 @@ def clicar_salvar_livewire(driver, timeout: int = 25, valores: Optional[Dict[str
             )
             return False
 
-    # 4) Clique no botÃ£o com retry controlado
+    # 4) Clique no botão com retry controlado
     clicou = False
     ultimo_erro = None
 
@@ -4733,7 +5512,7 @@ def clicar_salvar_livewire(driver, timeout: int = 25, valores: Optional[Dict[str
 
             # revalida centro em toda tentativa
             if centro_id_esperado and not centro_de_custo_confirmado(driver, centro_id_esperado):
-                log(f"âŒ Salvar bloqueado apÃ³s sync: fornecedor nÃ£o confirmado | esperado={fornecedor_id_esperado}")
+                log(f"❌ Salvar bloqueado após sync: fornecedor não confirmado | esperado={fornecedor_id_esperado}")
                 dump_active_gasto_diag(
                     driver,
                     "salvar_bloqueado_fornecedor_nao_confirmado_pos_sync",
@@ -4741,7 +5520,7 @@ def clicar_salvar_livewire(driver, timeout: int = 25, valores: Optional[Dict[str
                         "valores": valores,
                         "sync": sync,
                         "fornecedor_id_esperado": fornecedor_id_esperado,
-                        "motivo": "fornecedor_confirmado retornou False apÃ³s sync do Livewire",
+                        "motivo": "fornecedor_confirmado retornou False após sync do Livewire",
                     },
                 )
                 return False
@@ -4752,7 +5531,7 @@ def clicar_salvar_livewire(driver, timeout: int = 25, valores: Optional[Dict[str
 
         except (StaleElementReferenceException, ElementClickInterceptedException) as e:
             ultimo_erro = e
-            log(f"âš ï¸ Clique Salvar falhou {t}/3: {type(e).__name__} | {e}")
+            log(f"⚠️ Clique Salvar falhou {t}/3: {type(e).__name__} | {e}")
             time.sleep(0.5)
             try:
                 btn = wait_btn_salvar_habilitar(driver, timeout=timeout)
@@ -4761,11 +5540,11 @@ def clicar_salvar_livewire(driver, timeout: int = 25, valores: Optional[Dict[str
 
         except Exception as e:
             ultimo_erro = e
-            log(f"âš ï¸ Clique Salvar falhou {t}/3: {type(e).__name__} | {e}")
+            log(f"⚠️ Clique Salvar falhou {t}/3: {type(e).__name__} | {e}")
             time.sleep(0.5)
 
     if not clicou:
-        log(f"âŒ NÃ£o foi possÃ­vel clicar em Salvar apÃ³s 3 tentativas.")
+        log(f"❌ Não foi possível clicar em Salvar após 3 tentativas.")
         dump_active_gasto_diag(
             driver,
             "salvar_falha_clique_final",
@@ -4780,9 +5559,9 @@ def clicar_salvar_livewire(driver, timeout: int = 25, valores: Optional[Dict[str
     # 5) Confirma efeito do clique
     try:
         WebDriverWait(driver, 10).until(EC.staleness_of(btn))
-        log("âœ… Salvar (re-render detectado).")
+        log("✅ Salvar (re-render detectado).")
     except Exception:
-        log("âœ… Salvar clicado.")
+        log("✅ Salvar clicado.")
 
     time.sleep(0.4)
     return True
@@ -4794,8 +5573,8 @@ def clicar_salvar_livewire(driver, timeout: int = 25, valores: Optional[Dict[str
 
 def build_valores_por_regra(detalhes: str, yaml_rules: List[Dict[str, Any]]) -> Dict[str, str]:
     """
-    Converte a regra YAML escolhida para o dicionÃ¡rio usado no preenchimento do formulÃ¡rio.
-    TambÃ©m aplica a regra automÃ¡tica de abastecimento quando o contexto indicar isso.
+    Converte a regra YAML escolhida para o dicionário usado no preenchimento do formulário.
+    Também aplica a regra automática de abastecimento quando o contexto indicar isso.
     """
     valores_preenchimento: Dict[str, str] = {
         "categoria": VAL_CATEGORIA,
@@ -4803,14 +5582,15 @@ def build_valores_por_regra(detalhes: str, yaml_rules: List[Dict[str, Any]]) -> 
         "forma_pgto": VAL_FORMA_PGTO,
         "centro_custo": VAL_CENTRO_CUSTO,
         "rule_id": "",
+        "match_source": "",
     }
 
     texto_normalizado = normalize_text(detalhes)
 
     if not yaml_rules:
-        yaml_match = None
+        yaml_match, origem_match = None, ""
     else:
-        yaml_match = match_rule(detalhes, yaml_rules)
+        yaml_match, origem_match = match_rule_com_origem(detalhes, yaml_rules)
 
     if yaml_match:
         definicoes_regra = yaml_match.get("set") or {}
@@ -4827,94 +5607,181 @@ def build_valores_por_regra(detalhes: str, yaml_rules: List[Dict[str, Any]]) -> 
         valores_preenchimento["forma_pagamento"] = limpar_valor_regra(definicoes_regra.get("forma_pagamento"))
         valores_preenchimento["centro_id"] = limpar_valor_regra(definicoes_regra.get("centro_id"))
         valores_preenchimento["rule_id"] = str(yaml_match.get("id") or "")
+        valores_preenchimento["match_source"] = origem_match
 
         log(
-            f"ðŸŽ¯ Regra YAML aplicada: id={valores_preenchimento['rule_id']} "
-            f"when_all={yaml_match.get('when_all')} set={definicoes_regra}"
+            f"🎯 Regra YAML aplicada: id={valores_preenchimento['rule_id']} "
+            f"origem={origem_match or 'token'} when_all={yaml_match.get('when_all')} "
+            f"documentos={yaml_match.get('documentos') or yaml_match.get('cnpjs')} set={definicoes_regra}"
         )
         return valores_preenchimento
 
-    # Regra "ABASTECIMENTO" (fallback automÃ¡tico)
-    # - MantÃ©m o campo detalhes exatamente como estÃ¡ no OFX
-    # - Fornecedor vem de quem vocÃª pagou no PIX (inferido depois em preencher_form_gasto)
-    # - Categoria/Centro/Tipo/Forma seguem os padrÃµes de abastecimento veicular
-    if any(token in texto_normalizado for token in ABAST_MATCH_TOKENS) and "ABASTEC" in texto_normalizado:
+    # Regra "ABASTECIMENTO" (fallback automático)
+    # - Mantém o campo detalhes exatamente como está no OFX
+    # - Fornecedor vem de quem você pagou no PIX (inferido depois em preencher_form_gasto)
+    # - Categoria/Centro/Tipo/Forma seguem os padrões de abastecimento veicular
+    if _contexto_abastecimento(texto_normalizado):
         valores_preenchimento["tipo_id"] = ABAST_TIPO_ID
         valores_preenchimento["categoria_id"] = ABAST_CATEGORIA_ID
         valores_preenchimento["centro_id"] = ABAST_CENTRO_ID
         valores_preenchimento["forma_pagamento"] = ABAST_FORMA_PGTO
         valores_preenchimento["rule_id"] = "AUTO_ABAST"
-        log("ðŸŽ¯ Regra automÃ¡tica de abastecimento aplicada como fallback.")
+        log("🎯 Regra automática de abastecimento aplicada como fallback.")
         return valores_preenchimento
 
-    log("ℹ️ Nenhuma regra YAML bateu — usando defaults.")
+    trecho_detalhes = (limpar_descricao_para_exibicao(detalhes) or str(detalhes or "").strip())[:140]
+    log(
+        f"ℹ️ Nenhuma regra YAML bateu ({len(yaml_rules)} regras) — usando defaults. "
+        f"Texto: {trecho_detalhes}"
+    )
     return valores_preenchimento
 
+_FORMA_ID_TEXTO_ESPERADO = {
+    "1": "PIX",
+    "2": "BOLETO",
+    "3": "CARTAO",
+    "4": "DINHEIRO",
+    "5": "TRANSFERENCIA",
+    "6": "CHEQUE",
+    "7": "DEBITO",
+}
+
+
+def _texto_esperado_forma(forma_id: str) -> str:
+    return _FORMA_ID_TEXTO_ESPERADO.get(str(forma_id).strip(), "")
+
+
+def _forma_selecionada_ok(btn, esperado_norm: str) -> bool:
+    if not esperado_norm:
+        return True
+    texto = normalize_text(getattr(btn, "text", "") or "").replace(" ", "")
+    return expected_text_matches(texto, esperado_norm)
+
+
+def expected_text_matches(texto_norm: str, esperado_norm: str) -> bool:
+    if not esperado_norm:
+        return True
+    return esperado_norm in texto_norm or texto_norm in esperado_norm
+
+
 def select_forma_pagamento_alpine(driver, forma_id: str, timeout: int = TIMEOUT) -> None:
-    '''
-    Seleciona Forma de pagamento no componente Alpine (botÃ£o id=selectFormaPagamento).
-    EstratÃ©gia:
-      1) Clica no botÃ£o.
-      2) Procura lista visÃ­vel (role=listbox) e opÃ§Ãµes (role=option).
-      3) Tenta casar por data-value/data-id == forma_id.
-      4) Se nÃ£o existir data-*, usa heurÃ­stica:
-         - forma_id == '1' -> tenta opÃ§Ã£o contendo 'PIX' (senÃ£o 1Âª opÃ§Ã£o visÃ­vel)
-         - forma_id numÃ©rico -> tenta posiÃ§Ã£o (int-1) se existir
-    '''
+    """
+    Seleciona Forma de pagamento no componente Alpine (botão id=selectFormaPagamento).
+
+    As opções são <li role="option" @click="...$wire.set('formaPagamento', N)">, SEM data-value.
+    Estratégia (nunca escolhe opção errada por posição):
+      1) data-value/data-id/data-key == forma_id;
+      2) marcação Alpine "$wire.set('formaPagamento', N)" no @click/outerHTML;
+      3) texto da opção (PIX/BOLETO/CARTAO/DINHEIRO/TRANSFERENCIA/CHEQUE/DEBITO);
+      4) confirma que o botão passou a exibir o texto esperado; senão tenta 1 vez e aborta.
+    """
     forma_id = str(forma_id).strip()
     if not forma_id:
         return
 
+    esperado = _texto_esperado_forma(forma_id)
+    esperado_norm = normalize_text(esperado).replace(" ", "")
+
     btn = WebDriverWait(driver, timeout).until(
         EC.element_to_be_clickable((By.ID, "selectFormaPagamento"))
     )
-    driver.execute_script("arguments[0].scrollIntoView({block:'center'});", btn)
-    time.sleep(0.15)
-    try:
-        btn.click()
-    except Exception:
-        driver.execute_script("arguments[0].click();", btn)
 
-    # espera uma lista/option aparecer
-    def _visible_options(d):
-        opts = d.find_elements(By.XPATH, "//*[@role='option']")
-        opts = [o for o in opts if o.is_displayed()]
-        return opts if opts else False
+    marcador_c = f"formaPagamento', {forma_id})"
+    marcador_d = f'formaPagamento", {forma_id})'
 
-    opts = WebDriverWait(driver, timeout).until(_visible_options)
+    def _abrir_lista():
+        driver.execute_script("arguments[0].scrollIntoView({block:'center'});", btn)
+        time.sleep(0.15)
+        try:
+            btn.click()
+        except Exception:
+            driver.execute_script("arguments[0].click();", btn)
 
-    # 1) tenta por data-value/data-id
-    for attr in ("data-value", "data-id", "data-key"):
-        cand = [o for o in opts if (o.get_attribute(attr) or "").strip() == forma_id]
-        if cand:
-            driver.execute_script("arguments[0].click();", cand[0])
-            time.sleep(0.25)
-            return
+        def _visible_options(d):
+            # 1) prioriza as opções do próprio listbox da forma de pagamento
+            escopo = d.find_elements(
+                By.XPATH,
+                "//*[@id='selectFormaPagamento']/following::ul[@role='listbox'][1]//*[@role='option']",
+            )
+            escopo = [o for o in escopo if o.is_displayed()]
+            if escopo:
+                return escopo
+            # 2) fallback: qualquer opção visível
+            opts = d.find_elements(By.XPATH, "//*[@role='option']")
+            opts = [o for o in opts if o.is_displayed()]
+            return opts if opts else False
 
-    # 2) tenta por texto (PIX) quando id=1
-    texts = [(o.text or "").strip().upper() for o in opts]
-    if forma_id == "1":
-        for i, t in enumerate(texts):
-            if "PIX" in t:
-                driver.execute_script("arguments[0].click();", opts[i])
-                time.sleep(0.25)
+        return WebDriverWait(driver, timeout).until(_visible_options)
+
+    def _clicar(el) -> None:
+        try:
+            driver.execute_script("arguments[0].click();", el)
+        except Exception:
+            el.click()
+        time.sleep(0.3)
+
+    def _escolher(opts) -> bool:
+        # 1) data-*
+        for attr in ("data-value", "data-id", "data-key"):
+            cand = [o for o in opts if (o.get_attribute(attr) or "").strip() == forma_id]
+            if cand:
+                _clicar(cand[0])
+                return True
+
+        # 2) marcação Alpine ($wire.set('formaPagamento', N))
+        for o in opts:
+            try:
+                outer = driver.execute_script("return arguments[0].outerHTML;", o) or ""
+            except Exception:
+                outer = ""
+            click_attr = ""
+            try:
+                click_attr = o.get_attribute("@click") or ""
+            except Exception:
+                click_attr = ""
+            bruto = f"{outer} {click_attr}"
+            if marcador_c in bruto or marcador_d in bruto:
+                _clicar(o)
+                return True
+
+        # 3) texto da opção
+        if esperado_norm:
+            for o in opts:
+                texto_norm = normalize_text((o.text or "")).replace(" ", "")
+                if texto_norm and expected_text_matches(texto_norm, esperado_norm):
+                    _clicar(o)
+                    return True
+
+        return False
+
+    for tentativa in (1, 2):
+        opts = _abrir_lista()
+        if not _escolher(opts):
+            # fecha a lista antes de nova tentativa
+            try:
+                driver.execute_script("document.body.click();")
+            except Exception:
+                pass
+            if tentativa == 2:
+                raise TimeoutException(
+                    f"Forma de pagamento: nenhuma opção corresponde a id={forma_id} "
+                    f"({esperado or 'sem texto esperado'})."
+                )
+            time.sleep(0.3)
+            continue
+
+        # confirma pelo texto exibido no botão
+        deadline = time.time() + 2.0
+        while time.time() < deadline:
+            if _forma_selecionada_ok(btn, esperado_norm):
                 return
+            time.sleep(0.2)
 
-    # 3) tenta por posiÃ§Ã£o (id numÃ©rico)
-    if forma_id.isdigit():
-        idx = int(forma_id) - 1
-        if 0 <= idx < len(opts):
-            driver.execute_script("arguments[0].click();", opts[idx])
-            time.sleep(0.25)
-            return
-
-    # 4) fallback: primeira opÃ§Ã£o visÃ­vel
-    if opts:
-        driver.execute_script("arguments[0].click();", opts[0])
-        time.sleep(0.25)
-        return
-
-    raise TimeoutException(f"Forma de pagamento: nÃ£o encontrei opÃ§Ãµes visÃ­veis (forma_id={forma_id}).")
+        if tentativa == 2:
+            raise TimeoutException(
+                f"Forma de pagamento: opção id={forma_id} ({esperado}) clicada, "
+                f"mas o campo exibe '{getattr(btn, 'text', '')}'. Não prosseguindo."
+            )
 
 
 
@@ -4940,7 +5807,7 @@ def preencher_form_gasto(driver, valores: Dict[str, str]) -> Dict[str, float]:
     detalhes_usuario = limpar_descricao_movimentacao(detalhes_ctx)
     detalhes_usuario = limpar_detalhes_duplicados(detalhes_usuario)
     det_norm = _norm_txt(detalhes_ctx)
-    is_abast = ("ABASTEC" in det_norm) and any(tok in det_norm for tok in ABAST_MATCH_TOKENS)
+    is_abast = _contexto_abastecimento(det_norm)
 
     tipo_id = (valores.get("tipo_id") or "").strip()
     categoria_id = (valores.get("categoria_id") or "").strip()
@@ -4948,11 +5815,11 @@ def preencher_form_gasto(driver, valores: Dict[str, str]) -> Dict[str, float]:
     forma_pagamento = (valores.get("forma_pagamento") or "").strip()
     centro_id = (valores.get("centro_id") or "").strip()
 
-    log(f"âž¡ï¸ Selecionando TIPO: {tipo_id}")
-    log(f"âž¡ï¸ Selecionando CATEGORIA: {categoria_id}")
-    log(f"âž¡ï¸ Selecionando FORNECEDOR: {fornecedor_id}")
-    log(f"âž¡ï¸ Selecionando FORMA PGTO: {forma_pagamento}")
-    log(f"âž¡ï¸ Selecionando CENTRO: {centro_id}")
+    log(f"➡️ Selecionando TIPO: {tipo_id}")
+    log(f"➡️ Selecionando CATEGORIA: {categoria_id}")
+    log(f"➡️ Selecionando FORNECEDOR: {fornecedor_id}")
+    log(f"➡️ Selecionando FORMA PGTO: {forma_pagamento}")
+    log(f"➡️ Selecionando CENTRO: {centro_id}")
 
     if is_abast:
         valores["tipo_id"] = tipo_id = (tipo_id or ABAST_TIPO_ID)
@@ -4966,12 +5833,12 @@ def preencher_form_gasto(driver, valores: Dict[str, str]) -> Dict[str, float]:
         if ("CD" in nd) and ("ABASTECIMENTO" in nd) and ("CARRO" in nd) and ("STG" not in nd):
             fornecedor_id_fixo = ABAST_FORNECEDOR_MOVIDA_CD
             if fornecedor_id_fixo:
-                log(f"â›½ Abastecimento (CD) detectado Ã¢â‚¬â€ fornecedor fixo: {fornecedor_id_fixo}")
+                log(f"⛽ Abastecimento (CD) detectado — fornecedor fixo: {fornecedor_id_fixo}")
 
         if (not fornecedor_id_fixo) and ("STG" in nd) and (("ABASTECIMENTO" in nd) or ("GALAO" in nd)):
             fornecedor_id_fixo = ABAST_FORNECEDOR_STG
             if fornecedor_id_fixo:
-                log(f"â›½ Abastecimento (STG) detectado Ã¢â‚¬â€ fornecedor fixo: {fornecedor_id_fixo}")
+                log(f"⛽ Abastecimento (STG) detectado — fornecedor fixo: {fornecedor_id_fixo}")
 
         if fornecedor_id_fixo:
             fornecedor_id = fornecedor_id_fixo
@@ -4981,21 +5848,21 @@ def preencher_form_gasto(driver, valores: Dict[str, str]) -> Dict[str, float]:
             if fornecedor_inferido:
                 fornecedor_id = fornecedor_inferido
                 valores["fornecedor_id"] = fornecedor_id
-                log(f"ðŸ§  Fornecedor inserido no abastecimento: {fornecedor_id}")
+                log(f"🧠 Fornecedor inserido no abastecimento: {fornecedor_id}")
             else:
-                log("âš ï¸ Abastecimento detectado, mas nÃ£o consegui inserir fornecedor (fixo/PIX) aiâ€ ficarÃ¡ manual.")
+                log("⚠️ Abastecimento detectado, mas não consegui inserir fornecedor (fixo/PIX) ainda ficará manual.")
 
     if categoria_id and not tipo_id:
         raise TimeoutException(
-            "Regra invÃ¡lida: veio categoria_id mas nÃ£o veio tipo_id. "
+            "Regra inválida: veio categoria_id mas não veio tipo_id. "
             "No Cashtrack, Categoria depende do Tipo de gasto."
         )
 
     if tipo_id:
         t0 = perf_now()
-        log(f"â³ TIPO: value={tipo_id} | timeout={FIELD_SELECT_TIMEOUT}s")
+        log(f"⏳ TIPO: value={tipo_id} | timeout={FIELD_SELECT_TIMEOUT}s")
         select_tipo_gasto_listbox(driver, tipo_id, timeout=FIELD_SELECT_TIMEOUT)
-        log(f"âœ… Tipo de gasto (listbox): {tipo_id}")
+        log(f"✅ Tipo de gasto (listbox): {tipo_id}")
         time.sleep(0.35)
         close_overlays(driver)
         perf_log("Tempo TIPO", t0, perfil, "tipo_total")
@@ -5004,11 +5871,11 @@ def preencher_form_gasto(driver, valores: Dict[str, str]) -> Dict[str, float]:
         # ==========================
         # DETALHES
         # Novo layout do Cashtrack:
-        # o detalhe jÃ¡ vem gravado pelo OFX tratado.
-        # NÃ£o reescrever o campo detalhes.
+        # o detalhe já vem gravado pelo OFX tratado.
+        # Não reescrever o campo detalhes.
         # ==========================
         t0 = perf_now()
-        log("â„¹ï¸ Detalhes preservados do OFX tratado; campo nÃ£o serÃ¡ reescrito.")
+        log("ℹ️ Detalhes preservados do OFX tratado; campo não será reescrito.")
         perf_log("Tempo DETALHES", t0, perfil, "detalhes_total")
 
     wrappers_start = perf_now()
@@ -5020,7 +5887,7 @@ def preencher_form_gasto(driver, valores: Dict[str, str]) -> Dict[str, float]:
     err_f = None
     if not wait_active_gasto_root(driver, timeout=min(TIMEOUT, 8)):
         dump_active_gasto_diag(driver, "falha_root_form_gasto", {"valores": valores})
-        raise TimeoutException("FormulÃ¡rio ativo de gasto nÃ£o encontrado para preencher campos.")
+        raise TimeoutException("Formulário ativo de gasto não encontrado para preencher campos.")
     perf_log("Tempo localizar wrappers", wrappers_start, perfil, "wrapper_lookup_total")
 
     if categoria_id:
@@ -5028,7 +5895,7 @@ def preencher_form_gasto(driver, valores: Dict[str, str]) -> Dict[str, float]:
         last = None
         for attempt in range(1, FIELD_SELECT_RETRIES + 1):
             try:
-                log(f"â³ CATEGORIA: value={categoria_id} | tentativa={attempt}/{FIELD_SELECT_RETRIES} | timeout={FIELD_SELECT_TIMEOUT}s")
+                log(f"⏳ CATEGORIA: value={categoria_id} | tentativa={attempt}/{FIELD_SELECT_RETRIES} | timeout={FIELD_SELECT_TIMEOUT}s")
                 try:
                     try_set_field_by_candidate_ids(
                         driver,
@@ -5048,9 +5915,9 @@ def preencher_form_gasto(driver, valores: Dict[str, str]) -> Dict[str, float]:
                         if not cat_wrapper:
                             cat_wrapper, err_cat = _get_wrapper_by_key(driver, "categoria", timeout_each=1)
                         if not cat_wrapper:
-                            raise TimeoutException(f"Campo obrigatÃ³rio nÃ£o encontrado: {LABEL_CATEGORIA}") from err_cat
+                            raise TimeoutException(f"Campo obrigatório não encontrado: {LABEL_CATEGORIA}") from err_cat
                         select_vscomp_value(driver, cat_wrapper, categoria_id, timeout=FIELD_SELECT_TIMEOUT)
-                log(f"âœ… {LABEL_CATEGORIA} (ID): {categoria_id}")
+                log(f"✅ {LABEL_CATEGORIA} (ID): {categoria_id}")
                 assert_field_matches_expected_id(driver, "categoria", categoria_id, required=True)
                 log_field_state(driver, "categoria", LABEL_CATEGORIA)
                 break
@@ -5070,7 +5937,7 @@ def preencher_form_gasto(driver, valores: Dict[str, str]) -> Dict[str, float]:
         fornecedor_timeout = min(FIELD_SELECT_TIMEOUT, 5 if FAST_MODE else FIELD_SELECT_TIMEOUT)
         for attempt in range(1, FIELD_SELECT_RETRIES + 1):
             try:
-                log(f"â³ FORNECEDOR: value={fornecedor_id} | tentativa={attempt}/{FIELD_SELECT_RETRIES} | timeout={fornecedor_timeout}s")
+                log(f"⏳ FORNECEDOR: value={fornecedor_id} | tentativa={attempt}/{FIELD_SELECT_RETRIES} | timeout={fornecedor_timeout}s")
                 for tentativa_local in range(1, fornecedor_local_retries + 1):
                     try:
                         try:
@@ -5084,10 +5951,10 @@ def preencher_form_gasto(driver, valores: Dict[str, str]) -> Dict[str, float]:
                             if not forn_wrapper:
                                 forn_wrapper, err_f = _get_wrapper_by_key(driver, "fornecedor", timeout_each=1)
                             if not forn_wrapper:
-                                raise TimeoutException(f"Campo obrigatÃ³rio nÃ£o encontrado: {LABEL_FORNECEDOR}") from err_f
+                                raise TimeoutException(f"Campo obrigatório não encontrado: {LABEL_FORNECEDOR}") from err_f
                             select_vscomp_value(driver, forn_wrapper, fornecedor_id, timeout=fornecedor_timeout)
 
-                        log(f"âœ… {LABEL_FORNECEDOR} (ID): {fornecedor_id}")
+                        log(f"✅ {LABEL_FORNECEDOR} (ID): {fornecedor_id}")
 
                         try:
                             wait_fornecedor_confirmado(
@@ -5100,7 +5967,7 @@ def preencher_form_gasto(driver, valores: Dict[str, str]) -> Dict[str, float]:
                             if tentativa_local >= fornecedor_local_retries:
                                 raise
                             log(
-                                f"âš ï¸ Fornecedor ainda assentando; retry local {tentativa_local}/{fornecedor_local_retries} "
+                                f"⚠️ Fornecedor ainda assentando; retry local {tentativa_local}/{fornecedor_local_retries} "
                                 f"({type(confirm_err).__name__})"
                             )
                             close_overlays(driver)
@@ -5108,7 +5975,7 @@ def preencher_form_gasto(driver, valores: Dict[str, str]) -> Dict[str, float]:
                             if not forn_wrapper:
                                 forn_wrapper, err_f = _get_wrapper_by_key(driver, "fornecedor", timeout_each=1)
                             if not forn_wrapper:
-                                raise TimeoutException(f"Campo obrigatÃ³rio nÃ£o encontrado: {LABEL_FORNECEDOR}") from err_f
+                                raise TimeoutException(f"Campo obrigatório não encontrado: {LABEL_FORNECEDOR}") from err_f
                             continue
 
                         log_field_state(driver, "fornecedor", LABEL_FORNECEDOR)
@@ -5122,7 +5989,7 @@ def preencher_form_gasto(driver, valores: Dict[str, str]) -> Dict[str, float]:
                         if tentativa_local >= fornecedor_local_retries:
                             raise
                         log(
-                            f"âš ï¸ Fornecedor ainda nÃ£o concluiu no contexto atual; "
+                            f"⚠️ Fornecedor ainda não concluiu no contexto atual; "
                             f"tentando de novo localmente ({tentativa_local}/{fornecedor_local_retries}): "
                             f"{type(local_err).__name__} | {local_err}"
                         )
@@ -5131,9 +5998,9 @@ def preencher_form_gasto(driver, valores: Dict[str, str]) -> Dict[str, float]:
                         if not forn_wrapper:
                             forn_wrapper, err_f = _get_wrapper_by_key(driver, "fornecedor", timeout_each=1)
                         if not forn_wrapper:
-                            raise TimeoutException(f"Campo obrigatÃ³rio nÃ£o encontrado: {LABEL_FORNECEDOR}") from err_f
+                            raise TimeoutException(f"Campo obrigatório não encontrado: {LABEL_FORNECEDOR}") from err_f
                 else:
-                    raise TimeoutException(f"Falha em FORNECEDOR apÃ³s retries locais: {last}")
+                    raise TimeoutException(f"Falha em FORNECEDOR após retries locais: {last}")
                 break
             except (TimeoutException, StaleElementReferenceException, ElementClickInterceptedException) as e:
                 last = e
@@ -5141,7 +6008,7 @@ def preencher_form_gasto(driver, valores: Dict[str, str]) -> Dict[str, float]:
                 time.sleep(FIELD_RETRY_PAUSE)
                 forn_wrapper, err_f = _get_wrapper_by_key(driver, "fornecedor", timeout_each=1)
                 if not forn_wrapper:
-                    raise TimeoutException(f"Campo obrigatÃ³rio nÃ£o encontrado: {LABEL_FORNECEDOR}") from err_f
+                    raise TimeoutException(f"Campo obrigatório não encontrado: {LABEL_FORNECEDOR}") from err_f
                 if attempt == FIELD_SELECT_RETRIES:
                     dump_active_gasto_diag(driver, "falha_fornecedor", {"fornecedor_id": fornecedor_id, "erro": str(last)})
                     raise TimeoutException(f"Falha em FORNECEDOR: {type(last).__name__} | {last}")
@@ -5186,13 +6053,13 @@ def preencher_form_gasto(driver, valores: Dict[str, str]) -> Dict[str, float]:
     if forma_pagamento:
         t0 = perf_now()
         try:
-            log(f"â³ FORMA PGTO: value={forma_pagamento} | timeout={FIELD_SELECT_TIMEOUT}s")
+            log(f"⏳ FORMA PGTO: value={forma_pagamento} | timeout={FIELD_SELECT_TIMEOUT}s")
             if driver.find_elements(By.ID, "selectFormaPagamento"):
                 select_forma_pagamento_alpine(driver, forma_pagamento, timeout=FIELD_SELECT_TIMEOUT)
-                log(f"âœ… {LABEL_FORMA_PGTO} (Alpine): {forma_pagamento}")
+                log(f"✅ {LABEL_FORMA_PGTO} (Alpine): {forma_pagamento}")
             elif pg_wrapper:
                 select_vscomp_value(driver, pg_wrapper, forma_pagamento, timeout=FIELD_SELECT_TIMEOUT)
-                log(f"âœ… {LABEL_FORMA_PGTO} (VSComp ID): {forma_pagamento}")
+                log(f"✅ {LABEL_FORMA_PGTO} (VSComp ID): {forma_pagamento}")
             assert_field_visible_selected(driver, "forma_pgto", required=True)
             log_field_state(driver, "forma_pgto", LABEL_FORMA_PGTO)
         except Exception as e:
@@ -5210,7 +6077,7 @@ def preencher_form_gasto(driver, valores: Dict[str, str]) -> Dict[str, float]:
     if centro_id:
         t0 = perf_now()
         try:
-            log(f"â³ CENTRO: value={centro_id} | timeout={FIELD_SELECT_TIMEOUT}s")
+            log(f"⏳ CENTRO: value={centro_id} | timeout={FIELD_SELECT_TIMEOUT}s")
             try:
                 try_set_field_by_candidate_ids(
                     driver,
@@ -5230,10 +6097,10 @@ def preencher_form_gasto(driver, valores: Dict[str, str]) -> Dict[str, float]:
                     if not cc_wrapper:
                         cc_wrapper, _ = _get_wrapper_by_key(driver, "centro", timeout_each=1)
                     if not cc_wrapper:
-                        raise TimeoutException(f"Campo obrigatÃ³rio nÃ£o encontrado: {LABEL_CENTRO_CUSTO}")
+                        raise TimeoutException(f"Campo obrigatório não encontrado: {LABEL_CENTRO_CUSTO}")
                     select_vscomp_value(driver, cc_wrapper, centro_id, timeout=FIELD_SELECT_TIMEOUT)
 
-            log(f"âœ… {LABEL_CENTRO_CUSTO} (ID): {centro_id}")
+            log(f"✅ {LABEL_CENTRO_CUSTO} (ID): {centro_id}")
 
             centro_ok = False
 
@@ -5245,7 +6112,7 @@ def preencher_form_gasto(driver, valores: Dict[str, str]) -> Dict[str, float]:
 
             if not centro_ok:
                 raise TimeoutException(
-                    f"Centro de custo nÃ£o confirmou antes do salvar | esperado={centro_id}"
+                    f"Centro de custo não confirmou antes do salvar | esperado={centro_id}"
                 )
 
             log_field_state(driver, "centro", LABEL_CENTRO_CUSTO)
@@ -5273,7 +6140,7 @@ def preencher_form_gasto(driver, valores: Dict[str, str]) -> Dict[str, float]:
                 )
             except Exception as e:
                 log(
-                    f"âš ï¸ Fornecedor ainda nÃ£o confirmou no fim do preenchimento pelo Livewire; "
+                    f"⚠️ Fornecedor ainda não confirmou no fim do preenchimento pelo Livewire; "
                     f"seguindo para o salvar ({type(e).__name__})"
                 )
         assert_field_visible_selected(driver, "forma_pgto", required=bool(forma_pagamento))
@@ -5282,7 +6149,7 @@ def preencher_form_gasto(driver, valores: Dict[str, str]) -> Dict[str, float]:
         except Exception:
             if not is_btn_salvar_habilitado(driver):
                 raise
-            log(f"âš ï¸ {LABEL_CENTRO_CUSTO} nÃ£o confirmou na leitura visual final, mas Salvar jÃ¡ estÃ¡ habilitado.")
+            log(f"⚠️ {LABEL_CENTRO_CUSTO} não confirmou na leitura visual final, mas Salvar já está habilitado.")
         log_field_state(driver, "tipo", LABEL_TIPO)
         log_field_state(driver, "categoria", LABEL_CATEGORIA)
         log_field_state(driver, "fornecedor", LABEL_FORNECEDOR)
@@ -5296,7 +6163,7 @@ def preencher_form_gasto(driver, valores: Dict[str, str]) -> Dict[str, float]:
         raise
 
     perfil["preencher_total"] = perf_elapsed(inicio_preencher)
-    log(f"â±ï¸ Tempo PREENCHER TOTAL: {perfil['preencher_total']:.2f}s")
+    log(f"⏱️ Tempo PREENCHER TOTAL: {perfil['preencher_total']:.2f}s")
     return perfil
 
 
@@ -5311,14 +6178,14 @@ def _ofxreview_pagination_xpath() -> str:
 
 def _paginacao_candidatos_next(driver):
     xpaths = [
-        # O paginator do CashTrack costuma renderizar os botÃµes dentro de #tabela.
+        # O paginator do CashTrack costuma renderizar os botões dentro de #tabela.
         f"{_ofxreview_pagination_xpath()}//button[@*[name()='wire:click']]",
         f"{_ofxreview_pagination_xpath()}//a[@rel='next' or @rel='prev']",
         f"{_ofxreview_pagination_xpath()}//*[self::button or self::a][contains(@*[name()='wire:click'],'setPage') or contains(@*[name()='wire:click'],'nextPage') or contains(@*[name()='wire:click'],'gotoPage')]",
         # fallback global, caso o markup mude e a tabela deixe de usar o mesmo id
         "//nav[@aria-label='Pagination Navigation']//button[@*[name()='wire:click']]",
         "//nav[@aria-label='Pagination Navigation']//*[self::button or self::a][contains(@*[name()='wire:click'],'setPage') or contains(@*[name()='wire:click'],'nextPage') or contains(@*[name()='wire:click'],'gotoPage')]",
-        "//*[self::a or self::button][contains(@class,'pagination') and (contains(.,'PrÃ³ximo') or contains(.,'Proximo') or contains(.,'Next') or contains(.,'â€º') or contains(.,'Â»'))]",
+        "//*[self::a or self::button][contains(@class,'pagination') and (contains(.,'Próximo') or contains(.,'Proximo') or contains(.,'Next') or contains(.,'›') or contains(.,'»'))]",
     ]
     els = []
     for xp in xpaths:
@@ -5379,14 +6246,24 @@ def tentar_ir_proxima_pagina_ofxreview(driver, processed_txids: set[int], timeou
         primeiro_antes = None
         pagina_antes = ""
 
+    log(f"🧭 Paginação: pagina_antes={pagina_antes!r} | primeiro_txid={primeiro_antes} | processados={len(processed_txids)}")
+
     candidatos = _paginacao_candidatos_next(driver)
     if not candidatos:
+        log("🧭 Paginação: nenhum botão de paginação encontrado (candidatos vazios).")
+        try:
+            dump_diag(driver, "paginacao_sem_candidatos", {"processados": sorted(processed_txids)[-50:]})
+        except Exception:
+            pass
+        append_audit("paginacao_falhou", motivo="sem_candidatos", processados=len(processed_txids))
         return False
 
-    # Quando hÃ¡ mais de um botÃ£o paginador, o Ãºltimo normalmente Ã© o "avanÃ§ar".
-    # Em cashtrack, isso cobre tanto o botÃ£o com "Â»" quanto botÃµes numÃ©ricos como setPage(2).
-    for btn in list(candidatos)[::-1]:
+    log(f"🧭 Paginação: {len(candidatos)} candidatos encontrados.")
+    for idx, btn in enumerate(list(candidatos)[::-1]):
         try:
+            texto_btn = (btn.text or "").strip()[:40]
+            wire_click = (btn.get_attribute("wire:click") or "").strip()[:80]
+            log(f"🧭 Paginação: tentando candidato {idx + 1}/{len(candidatos)} | texto={texto_btn!r} | wire:click={wire_click!r}")
             driver.execute_script("arguments[0].scrollIntoView({block:'center'});", btn)
             time.sleep(0.15)
             try:
@@ -5422,10 +6299,26 @@ def tentar_ir_proxima_pagina_ofxreview(driver, processed_txids: set[int], timeou
                     return False
 
             WebDriverWait(driver, timeout).until(_mudou)
-            log("âž¡ï¸ AvanÃ§ou para a prÃ³xima pÃ¡gina do /ofxreview.")
+            log("➡️ Avançou para a próxima página do /ofxreview.")
+            try:
+                append_audit("paginacao_ok", pagina_antes=pagina_antes, pagina_depois=_ofxreview_pagina_atual(driver))
+            except Exception:
+                pass
             return True
-        except Exception:
+        except Exception as e:
+            log(f"🧭 Paginação: candidato {idx + 1} não mudou a página: {type(e).__name__} | {str(e)[:120]}")
             continue
+
+    log("🧭 Paginação: nenhum candidato conseguiu mudar de página.")
+    try:
+        dump_diag(driver, "paginacao_falhou", {
+            "pagina_antes": pagina_antes,
+            "primeiro_txid": primeiro_antes,
+            "processados": sorted(processed_txids)[-50:],
+        })
+    except Exception:
+        pass
+    append_audit("paginacao_falhou", motivo="nenhum_candidato_mudou", pagina_antes=pagina_antes, processados=len(processed_txids))
     return False
 
 def processar_conciliacao_ofx(driver) -> None:
@@ -5436,7 +6329,7 @@ def processar_conciliacao_ofx(driver) -> None:
     total_linhas_ofx = len((mapa_ofx or {}).get("rows") or [])
     total_passos_ref = total_linhas_ofx if total_linhas_ofx > 0 else MAX_LINHAS
 
-    log("ðŸ§¾ Abrindo /ofxreview...")
+    log("🧾 Abrindo /ofxreview...")
     driver.get(OFXREVIEW_URL)
     wait_ready(driver, timeout=PAGELOAD_TIMEOUT)
     if "/ofxreview" not in (get_current_url_safe(driver) or ""):
@@ -5447,16 +6340,37 @@ def processar_conciliacao_ofx(driver) -> None:
         )
         raise RuntimeError(f"Tela incorreta para conciliacao: {get_current_url_safe(driver)}")
     WebDriverWait(driver, 60).until(EC.presence_of_element_located((By.CSS_SELECTOR, "tbody tr")))
-    log("âœ… /ofxreview pronto")
+    log("✅ /ofxreview pronto")
 
     yaml_rules: List[Dict[str, Any]] = []
     if USE_YAML_RULES and RULES_YAML_PATH:
         yaml_rules = load_yaml_rules(RULES_YAML_PATH)
-        log(f"âœ… Regras YAML carregadas: {len(yaml_rules)}")
+        log(f"✅ Regras YAML carregadas: {len(yaml_rules)}")
     learned_rules = _safe_load_yaml_rules(RULES_APRENDIDAS_YAML_PATH)
     if learned_rules:
         yaml_rules = learned_rules + yaml_rules
         log(f"🧠 Regras aprendidas carregadas: {len(learned_rules)} ({RULES_APRENDIDAS_YAML_PATH})")
+    log(
+        f"📊 [OBS] Base de regras no início do OFX: "
+        f"regras_auto={max(0, len(yaml_rules) - len(learned_rules))} | "
+        f"aprendidas={len(learned_rules)} | total_yaml_rules={len(yaml_rules)}"
+    )
+    if learned_rules:
+        log(
+            f"📊 [OBS] IDs das regras aprendidas carregadas: "
+            f"{[str(r.get('id') or '') for r in learned_rules] or '[]'}"
+        )
+    append_audit(
+        "inicio_execucao",
+        arquivo_ofx=arquivo_ofx_origem,
+        total_linhas_ofx=total_linhas_ofx,
+        total_regras_auto=len(yaml_rules) - len(learned_rules),
+        total_regras_aprendidas=len(learned_rules),
+        total_regras_carregadas=len(yaml_rules),
+        auto_aprender_pendentes=AUTO_APRENDER_PENDENTES,
+        arquivo_audit=str(DIAG_AUDIT_PATH),
+    )
+
 
     export_rows: List[Dict[str, str]] = []
 
@@ -5530,7 +6444,7 @@ def processar_conciliacao_ofx(driver) -> None:
         linha_start = perf_now()
 
         if total_linhas_ofx > 0 and len(processed_txids) >= total_linhas_ofx:
-            # Continua processando a linha atual; as prÃ³ximas iteraÃ§Ãµes encerram por falta de novas linhas.
+            # Continua processando a linha atual; as próximas iterações encerram por falta de novas linhas.
             pass
 
         try:
@@ -5597,11 +6511,11 @@ def processar_conciliacao_ofx(driver) -> None:
                     row_data=row_data,
                     resultado_regra={},
                     status="receita_pulada",
-                    observacao="linha sem aÃ§Ã£o gasto",
+                    observacao="linha sem ação gasto",
                 )
                 coletor.registrar(payload)
             except Exception as e:
-                log(f"âš ï¸ Falha ao registrar aprendizado (receita_pulada): {type(e).__name__} | {e}")
+                log(f"⚠️ Falha ao registrar aprendizado (receita_pulada): {type(e).__name__} | {e}")
 
             perfil["linha_total"] = perf_elapsed(linha_start)
             log_resumo_linha(perfil)
@@ -5620,7 +6534,7 @@ def processar_conciliacao_ofx(driver) -> None:
             detalhes = (detalhes_ofx or ctx["detalhes"] or desc_tabela).strip()
             valor_form = ctx.get("valor_form", "")
         except Exception as e:
-            log(f"âš ï¸ Falha abrindo/confirmando Gasto do txid={txid}: {type(e).__name__} | {e}")
+            log(f"⚠️ Falha abrindo/confirmando Gasto do txid={txid}: {type(e).__name__} | {e}")
             perfil["status"] = "erro_contexto_form"
             build_error_bundle(
                 driver,
@@ -5645,7 +6559,7 @@ def processar_conciliacao_ofx(driver) -> None:
                 )
                 coletor.registrar(payload)
             except Exception as reg_err:
-                log(f"âš ï¸ Falha ao registrar aprendizado (erro): {type(reg_err).__name__} | {reg_err}")
+                log(f"⚠️ Falha ao registrar aprendizado (erro): {type(reg_err).__name__} | {reg_err}")
 
             fechar_formulario_aberto(driver)
             perfil["linha_total"] = perf_elapsed(linha_start)
@@ -5678,17 +6592,24 @@ def processar_conciliacao_ofx(driver) -> None:
         t0 = perf_now()
         valores = build_valores_por_regra(texto_para_match_regra, yaml_rules)
         perfil["match_regra_total"] = perf_elapsed(t0)
-        #NOVO LAYOUT: O DETALHE JÃ VEM GRAVADO PELO OFX TRATADO.
-        #NÃƒO REESCREVER NO FORMULÃRIO.
+        #NOVO LAYOUT: O DETALHE JÁ VEM GRAVADO PELO OFX TRATADO.
+        #NÃO REESCREVER NO FORMULÁRIO.
         valores["_detalhes"] = ""
         perfil["rule_id"] = valores.get("rule_id", "")
+        perfil["match_source"] = valores.get("match_source", "")
+        if valores.get("match_source"):
+            log(
+                f"🧭 Origem do match: {valores['match_source']} "
+                f"(regra={valores.get('rule_id')})"
+            )
 
         if not valores or not any(
             valores.get(k) for k in ("categoria_id", "fornecedor_id", "centro_id", "forma_pagamento", "tipo_id")
         ):
-            log("⏭️ Sem regra aplicável (sem campos-chave). Pulando.")
+            log(f"⏭️ Sem regra aplicável para a linha txid={txid} (sem campos-chave).")
             perfil["status"] = "sem_regra"
             timeline_event("linha_sem_regra", txid=txid, passo=passo_atual, descricao=desc_tabela)
+            append_audit("linha_sem_regra", txid=txid, passo=passo_atual, descricao=desc_tabela, valor=valor_linha)
 
             try:
                 payload = montar_payload_coleta(
@@ -5697,24 +6618,35 @@ def processar_conciliacao_ofx(driver) -> None:
                     row_data=row_data,
                     resultado_regra=valores or {},
                     status="sem_regra",
-                    observacao="nenhuma regra aplicÃ¡vel com campos-chave",
+                    observacao="nenhuma regra aplicável com campos-chave",
                 )
                 coletor.registrar(payload)
             except Exception as e:
-                log(f"âš ï¸ Falha ao registrar aprendizado (sem_regra): {type(e).__name__} | {e}")
+                log(f"⚠️ Falha ao registrar aprendizado (sem_regra): {type(e).__name__} | {e}")
 
             if AUTO_APRENDER_PENDENTES:
                 try:
-                    log("📝 Modo aprender pendentes ativo: preencha manualmente e salve na tela; depois pressione ENTER aqui.")
-                    resposta_manual = _input_com_timeout(
-                        "Pressione ENTER para capturar classificação manual (ou digite SKIP): ",
+                    log(
+                        "📝 Linha sem match: preencha a linha na tela e clique em Salvar no navegador. "
+                        f"O sistema detecta sozinho (sem ENTER). Para pular, digite SKIP. "
+                        f"Tempo disponível: {AUTO_APRENDER_PENDENTES_TIMEOUT}s."
+                    )
+                    acao_deteccao, manual_ids = _aguardar_deteccao_salvar(
+                        driver,
+                        txid,
                         AUTO_APRENDER_PENDENTES_TIMEOUT,
-                    ).strip().upper()
-                    if resposta_manual == "SKIP":
-                        log("⏭️ Decisão automática: SKIP recebido ou timeout atingido, seguindo para a próxima linha.")
+                    )
+                    if acao_deteccao == "skip":
+                        log("⏭️ SKIP recebido; seguindo para a próxima linha.")
+                        append_audit("linha_skipped", txid=txid, passo=passo_atual, descricao=desc_tabela, acao="skip")
+                    elif acao_deteccao == "timeout":
+                        log("⏭️ Tempo limite atingido sem detecção de Salvar; linha fica pendente.")
+                        append_audit("linha_skipped", txid=txid, passo=passo_atual, descricao=desc_tabela, acao="timeout")
                     else:
-                        log("✅ Confirmação manual recebida; capturando IDs e validando regra.")
-                        manual_ids = _capturar_classificacao_manual(driver)
+                        log("✅ Salvar detectado no navegador; capturando IDs e validando regra.")
+                        log(f"📝 [OBS] Confirmação manual realizada para txid={txid}.")
+                        log(f"📝 [OBS] Descrição utilizada para construir a regra: {texto_para_match_regra[:180]}")
+                        log(f"📝 [OBS] IDs capturados da tela: {manual_ids}")
                         if all(manual_ids.get(k) for k in ("tipo_id", "categoria_id", "fornecedor_id", "centro_id", "forma_pagamento")):
                             coletor.registrar_manual_confirmado(
                                 arquivo_ofx=arquivo_ofx_origem,
@@ -5730,10 +6662,22 @@ def processar_conciliacao_ofx(driver) -> None:
                                 forma_pagamento=manual_ids["forma_pagamento"],
                                 observacao="capturado manualmente no ofxreview",
                             )
-                            nova_regra, motivo_regra = _montar_regra_aprendida(texto_para_match_regra, manual_ids)
+                            nova_regra, motivo_regra = _montar_regra_aprendida(
+                                texto_para_match_regra,
+                                manual_ids,
+                                texto_contexto=manual_ids.get("texto_usuario", ""),
+                                fornecedor_texto=manual_ids.get("fornecedor_texto", ""),
+                                regras_existentes=yaml_rules,
+                            )
                             if nova_regra:
+                                log(f"📝 [OBS] _montar_regra_aprendida gerou regra: id={nova_regra.get('id')} when_all={nova_regra.get('when_all')}")
                                 _upsert_rule_in_memory(yaml_rules, nova_regra)
                                 persistencia = _promover_regra_validada(nova_regra)
+                                log(
+                                    f"📝 [OBS] Persistência da AUTO_LEARN {nova_regra.get('id')}: "
+                                    f"aprendida={persistencia['aprendida']} (regras_aprendidas_auto.yaml) | "
+                                    f"principal={persistencia['principal']} (regras_auto.yaml)"
+                                )
                                 if persistencia["aprendida"] or persistencia["principal"]:
                                     destinos = []
                                     if persistencia["aprendida"]:
@@ -5746,13 +6690,45 @@ def processar_conciliacao_ofx(driver) -> None:
                                 else:
                                     log("⚠️ Regra validada não pôde ser persistida em nenhum YAML, mas já ficou ativa nesta execução.")
                                     perfil["status"] = "manual_confirmado"
+                                append_audit(
+                                    "regra_aprendida_manual",
+                                    txid=txid,
+                                    passo=passo_atual,
+                                    descricao=desc_tabela,
+                                    regra_id=nova_regra.get("id", ""),
+                                    when_all=nova_regra.get("when_all", []),
+                                    set=nova_regra.get("set", {}),
+                                    persistiu_aprendida=persistencia["aprendida"],
+                                    persistiu_principal=persistencia["principal"],
+                                    arquivos=destinos if (persistencia["aprendida"] or persistencia["principal"]) else [],
+                                )
                             elif motivo_regra:
                                 log(f"⚠️ Regra manual não virou YAML válido: {motivo_regra}")
+                                log(f"📝 [OBS] _montar_regra_aprendida rejeitou a regra. Motivo exato da validação: {motivo_regra}")
                                 perfil["status"] = "manual_confirmado_sem_regra"
+                                append_audit(
+                                    "regra_manual_rejeitada",
+                                    txid=txid,
+                                    motivo=motivo_regra,
+                                    ids={k: manual_ids.get(k, "") for k in ("tipo_id", "categoria_id", "fornecedor_id", "centro_id", "forma_pagamento")},
+                                )
+                            else:
+                                log(f"📝 [OBS] _montar_regra_aprendida retornou sem regra e sem motivo.")
+                                perfil["status"] = "manual_confirmado_sem_regra"
+                                append_audit("regra_manual_rejeitada", txid=txid, motivo="motivo desconhecido (regra vazia)")
                         else:
                             log(f"⚠️ Captura manual incompleta (faltaram IDs): {manual_ids}")
+                            append_audit(
+                                "captura_incompleta",
+                                txid=txid,
+                                ids={k: manual_ids.get(k, "") for k in ("tipo_id", "categoria_id", "fornecedor_id", "centro_id", "forma_pagamento")},
+                            )
                 except Exception as e:
                     log(f"⚠️ Falha no modo aprender pendentes: {type(e).__name__} | {e}")
+                    log(
+                        f"📝 [OBS] Exceção capturada no modo aprender pendentes (traceback completo):\n"
+                        f"{traceback.format_exc()}"
+                    )
 
             fechar_formulario_aberto(driver)
             perfil["linha_total"] = perf_elapsed(linha_start)
@@ -5764,6 +6740,7 @@ def processar_conciliacao_ofx(driver) -> None:
             log("⏭️ Regra tem categoria_id mas não tem tipo_id (Categoria depende do Tipo). Pulando.")
             perfil["status"] = "regra_invalida_sem_tipo"
             timeline_event("linha_regra_invalida", txid=txid, passo=passo_atual, descricao=desc_tabela, valores=valores)
+            append_audit("regra_invalida_sem_tipo", txid=txid, passo=passo_atual, descricao=desc_tabela, valores=valores)
 
             try:
                 payload = montar_payload_coleta(
@@ -5772,11 +6749,11 @@ def processar_conciliacao_ofx(driver) -> None:
                     row_data=row_data,
                     resultado_regra=valores or {},
                     status="erro",
-                    observacao="regra invÃ¡lida: categoria_id sem tipo_id",
+                    observacao="regra inválida: categoria_id sem tipo_id",
                 )
                 coletor.registrar(payload)
             except Exception as e:
-                log(f"âš ï¸ Falha ao registrar aprendizado (regra_invalida_sem_tipo): {type(e).__name__} | {e}")
+                log(f"⚠️ Falha ao registrar aprendizado (regra_invalida_sem_tipo): {type(e).__name__} | {e}")
 
             fechar_formulario_aberto(driver)
             perfil["linha_total"] = perf_elapsed(linha_start)
@@ -5794,6 +6771,7 @@ def processar_conciliacao_ofx(driver) -> None:
             "data": data_linha,
             "conta": conta_tabela,
             "rule_id": valores.get("rule_id", ""),
+            "match_source": valores.get("match_source", ""),
             "tipo_id": valores.get("tipo_id", ""),
             "categoria_id": valores.get("categoria_id", ""),
             "fornecedor_id": valores.get("fornecedor_id", ""),
@@ -5827,17 +6805,17 @@ def processar_conciliacao_ofx(driver) -> None:
                     break
 
                 except (TimeoutException, StaleElementReferenceException, RuntimeError) as e:
-                    log(f"âš ï¸ Retry preencher_form_gasto ({attempt}/3) txid={txid}: {type(e).__name__} | {e}")
+                    log(f"⚠️ Retry preencher_form_gasto ({attempt}/3) txid={txid}: {type(e).__name__} | {e}")
                     timeline_event("preencher_retry", txid=txid, passo=passo_atual, attempt=attempt, erro=f"{type(e).__name__} | {e}")
                     fechar_formulario_aberto(driver)
                     time.sleep(0.45)
                     continue
 
             if not ok_preench:
-                raise TimeoutException("preencher_form_gasto falhou apÃ³s 3 tentativas")
+                raise TimeoutException("preencher_form_gasto falhou após 3 tentativas")
 
         except Exception as e:
-            log(f"âš ï¸ Falha preenchendo form txid={txid}: {type(e).__name__} | {repr(e)}")
+            log(f"⚠️ Falha preenchendo form txid={txid}: {type(e).__name__} | {repr(e)}")
             perfil["status"] = "erro_preenchimento"
             build_error_bundle(
                 driver,
@@ -5863,7 +6841,7 @@ def processar_conciliacao_ofx(driver) -> None:
                 )
                 coletor.registrar(payload)
             except Exception as reg_err:
-                log(f"âš ï¸ Falha ao registrar aprendizado (erro_preenchimento): {type(reg_err).__name__} | {reg_err}")
+                log(f"⚠️ Falha ao registrar aprendizado (erro_preenchimento): {type(reg_err).__name__} | {reg_err}")
 
             fechar_formulario_aberto(driver)
             perfil["linha_total"] = perf_elapsed(linha_start)
@@ -5874,19 +6852,19 @@ def processar_conciliacao_ofx(driver) -> None:
         if (valores.get("centro_id") or "").strip():
             if not centro_de_custo_confirmado(driver, valores["centro_id"]):
                 raise TimeoutException(
-                    f"Bloqueado antes do salvar: centro de custo nÃ£o confirmado | esperado={valores['centro_id']}"
+                    f"Bloqueado antes do salvar: centro de custo não confirmado | esperado={valores['centro_id']}"
                 )
 
         t0 = perf_now()
         timeline_event("salvar_inicio", txid=txid, passo=passo_atual, valores=valores)
         ok = clicar_salvar_livewire(driver, timeout=TIMEOUT, valores=valores)
         perfil["salvar_total"] = perf_elapsed(t0)
-        log(f"â±ï¸ Tempo SALVAR: {perfil['salvar_total']:.2f}s")
+        log(f"⏱️ Tempo SALVAR: {perfil['salvar_total']:.2f}s")
 
 
         if not ok:
             if PULAR_SE_SALVAR_NAO_HABILITAR:
-                log("â­ï¸ Pulando linha (Salvar nÃ£o habilitou).")
+                log("⏭️ Pulando linha (Salvar não habilitou).")
                 perfil["status"] = "salvar_nao_habilitou"
                 after_state = capture_line_state(
                     driver,
@@ -5922,7 +6900,7 @@ def processar_conciliacao_ofx(driver) -> None:
                     )
                     coletor.registrar(payload)
                 except Exception as e:
-                    log(f"âš ï¸ Falha ao registrar aprendizado (erro_salvar): {type(e).__name__} | {e}")
+                    log(f"⚠️ Falha ao registrar aprendizado (erro_salvar): {type(e).__name__} | {e}")
 
                 fechar_formulario_aberto(driver)
                 time.sleep(POST_FAIL_PAUSE)
@@ -5932,11 +6910,21 @@ def processar_conciliacao_ofx(driver) -> None:
                 perf_linhas.append(perfil)
                 continue
 
-            raise RuntimeError("Salvar nÃ£o habilitou e PULAR_SE_SALVAR_NAO_HABILITAR=false")
+            raise RuntimeError("Salvar não habilitou e PULAR_SE_SALVAR_NAO_HABILITAR=false")
 
         time.sleep(POST_SAVE_PAUSE)
         perfil["status"] = "match_ok"
         timeline_event("linha_salva", txid=txid, passo=passo_atual, valores=valores, tempo_salvar=perfil["salvar_total"])
+
+        if valores.get("match_source"):
+            append_audit(
+                "linha_match_origem",
+                txid=txid,
+                passo=passo_atual,
+                descricao=desc_tabela,
+                rule_id=valores.get("rule_id", ""),
+                match_source=valores.get("match_source", ""),
+            )
 
         try:
             payload = montar_payload_coleta(
@@ -5949,7 +6937,7 @@ def processar_conciliacao_ofx(driver) -> None:
             )
             coletor.registrar(payload)
         except Exception as e:
-            log(f"âš ï¸ Falha ao registrar aprendizado (match_ok): {type(e).__name__} | {e}")
+            log(f"⚠️ Falha ao registrar aprendizado (match_ok): {type(e).__name__} | {e}")
 
         perfil["linha_total"] = perf_elapsed(linha_start)
         log_resumo_linha(perfil)
@@ -5962,9 +6950,9 @@ def processar_conciliacao_ofx(driver) -> None:
                 w = csv.DictWriter(f, fieldnames=list(export_rows[0].keys()), delimiter=";")
                 w.writeheader()
                 w.writerows(export_rows)
-            log(f"ðŸ§¾ CSV exportado: {EXPORT_MATCHES_CSV_PATH} ({len(export_rows)} linhas)")
+            log(f"🧾 CSV exportado: {EXPORT_MATCHES_CSV_PATH} ({len(export_rows)} linhas)")
         except Exception as e:
-            log(f"âš ï¸ Falha exportando CSV: {e}")
+            log(f"⚠️ Falha exportando CSV: {e}")
 
     if perf_linhas:
         total_lote = perf_elapsed(perf_lote_start)
@@ -5984,16 +6972,16 @@ def processar_conciliacao_ofx(driver) -> None:
             status = "OK" if diff == 0 else "DIVERGENTE"
             log(f"   Linhas OFX (tratado): {total_linhas_ofx}")
             log(f"   Linhas lidas no /ofxreview: {linhas_lidas}")
-            log(f"   ConferÃªncia OFX x leitura: {status} (diferenÃ§a={diff:+d})")
+            log(f"   Conferência OFX x leitura: {status} (diferença={diff:+d})")
         log(f"   Tempo total lote: {total_lote:.2f}s")
-        log(f"   MÃ©dia abrir/confirmar form: {media('abrir_form_total'):.2f}s")
-        log(f"   MÃ©dia categoria: {media('categoria_total'):.2f}s")
-        log(f"   MÃ©dia fornecedor: {media('fornecedor_total'):.2f}s")
-        log(f"   MÃ©dia localizar wrappers: {media('wrapper_lookup_total'):.2f}s")
-        log(f"   MÃ©dia centro: {media('centro_total'):.2f}s")
-        log(f"   MÃ©dia preencher total: {media('preencher_total'):.2f}s")
-        log(f"   MÃ©dia salvar: {media('salvar_total'):.2f}s")
-        log(f"   MÃ©dia linha total: {media('linha_total'):.2f}s")
+        log(f"   Média abrir/confirmar form: {media('abrir_form_total'):.2f}s")
+        log(f"   Média categoria: {media('categoria_total'):.2f}s")
+        log(f"   Média fornecedor: {media('fornecedor_total'):.2f}s")
+        log(f"   Média localizar wrappers: {media('wrapper_lookup_total'):.2f}s")
+        log(f"   Média centro: {media('centro_total'):.2f}s")
+        log(f"   Média preencher total: {media('preencher_total'):.2f}s")
+        log(f"   Média salvar: {media('salvar_total'):.2f}s")
+        log(f"   Média linha total: {media('linha_total'):.2f}s")
         log(
             f"   Pior linha: TXID {pior.get('txid')} com "
             f"{float(pior.get('linha_total') or 0.0):.2f}s ({pior.get('status')})"
@@ -6032,6 +7020,14 @@ def processar_conciliacao_ofx(driver) -> None:
         }
         write_summary_json(summary)
         timeline_event("lote_fim", resumo=summary)
+        append_audit(
+            "fim_execucao",
+            linhas_avaliadas=linhas_lidas,
+            linhas_salvas=len(salvas),
+            linhas_ofx_tratado=total_linhas_ofx,
+            tempo_total_lote=total_lote,
+            status_counts=summary.get("status_counts", {}),
+        )
 
 
 def main() -> None:
@@ -6075,9 +7071,11 @@ def main() -> None:
         log("Nenhuma finalização deve ser feita sem sua permissão explícita.")
         prompt_final = _repair_mojibake(
             "✅ Processo terminou. Vá no navegador, clique em CONVERTER e faça suas exclusões.\n"
-            "Quando terminar, volte aqui e aperte ENTER para fechar o navegador..."
+            "Quando terminar, volte aqui e aperte ENTER para fechar o navegador.\n"
+            "Este passo é só para encerrar a sessão; não tem relação com SKIP das linhas."
         )
-        input("\n" + prompt_final)
+        log(prompt_final)
+        _aguardar_enter_terminal(timeout_segundos=600)
         log("✅ Processo finalizado com sucesso.")
     finally:
         if KEEP_BROWSER_OPEN:

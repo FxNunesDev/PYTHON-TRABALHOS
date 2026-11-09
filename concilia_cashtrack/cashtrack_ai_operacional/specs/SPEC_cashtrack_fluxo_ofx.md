@@ -24,6 +24,13 @@ Este documento define o comportamento esperado do projeto de automação Cashtra
 8. importar OFX
 9. aguardar redirecionamento para revisão
 10. processar linha por linha
+11. linhas sem regra ficam pendentes para aprendizado manual:
+    - operador preenche a linha na tela e clica em Salvar no Cashtrack;
+    - o RPA detecta o Salvar automaticamente (via estado Livewire, sem ENTER);
+    - o sistema captura os IDs (formulário aberto ou estado Livewire persistido),
+      valida os 5 campos obrigatórios e grava a regra em
+      `regras_aprendidas_auto.yaml` e `regras_auto.yaml`;
+    - se houver SKIP ou timeout, a linha fica pendente sem criar regra.
 
 ## Regras principais de processamento
 - trabalhar linha a linha
@@ -91,6 +98,17 @@ Se o dropdown abrir e não selecionar:
 - linhas não classificadas ficam pendentes sem salvar incorretamente
 - logs claros por linha
 - evidências técnicas em caso de falha
+
+## Auditoria esperada
+Cada execução deve gerar em `diagnostics/session_<data_hora>/`:
+- `audit.jsonl` — trilha de auditoria com decisões de regras (sem regra, aprendidas,
+  rejeitadas, origem da captura dos IDs, fim de execução);
+- `timeline.jsonl` — eventos técnicos;
+- `summary.json` — resumo do lote;
+- `replay_cases.jsonl` — casos de falha reproduzíveis;
+- `artifacts/` — screenshots, HTML e JSON.
+
+E em `aprendizado/`: `aprendizado_ofx.csv`, `fila_sem_regra.csv`, `fila_manual_confirmado.csv`.
 
 ## Critérios de sucesso
 - nenhuma linha deve ser salva sem centro de custo real

@@ -39,6 +39,24 @@ STOPWORDS_REGRAS = {
     "PARC",
 }
 
+# Tokens genéricos de processo/contexto: não identificam fornecedor/pessoa.
+# Uma regra ancorada em nome (ex.: AILTON, CIGANO, GT) deve vencer uma regra
+# feita só com estes termos (ex.: [PECAS], [PRODUTO, LAVA, JATO]).
+TOKENS_GENERICOS = STOPWORDS_REGRAS | {
+    "PECA", "PECAS", "PRODUTO", "PRODUTOS", "MATERIAL", "MATERIAIS",
+    "LAVA", "JATO", "CARTAO", "MERCADO", "LIVRE", "COMPRA", "VENDA",
+    "PEDIDO", "PEDIDOS", "SERVICO", "SERVICOS", "DIARIA", "DIARIAS",
+    "PARCIAL", "RESTANTE", "MENSAL", "MESADA", "ABASTECIMENTO", "GALAO",
+    "CARRO", "CARROS", "OFICINA", "OBRA", "OBRAS", "CONSERTO",
+    "MANUTENCAO", "TINTA", "TINTAS", "ACERTO", "ANTIGO", "DUCHA",
+    "DUCHAS", "IMPLANTACAO", "PACOTE", "PARCELA", "PARCELAMENTO",
+    "EMPRESTIMO", "EMPREST", "DEPOSITO", "SAQUE", "TARIFA", "TAXA",
+    "TAXAS", "ENERGIA", "FAZENDA", "LOJA", "STG", "CD", "ADM", "VT",
+    "SEMANAL", "SEMANANA", "RETIRADA", "ALIMENTACAO", "UBER", "PEDAGIO",
+    "ESTACIONAMENTO", "MULTA", "MULTAS", "IPVA", "SEGURO", "FINANCIAMENTO",
+    "FINANC", "PARCELA", "PARCELADO", "MENSALIDADE", "DIARIA",
+}
+
 
 def normalizar_texto(texto: str) -> str:
     if not texto:
@@ -162,3 +180,64 @@ def tokens_para_regra(texto: str) -> List[str]:
             final.append(t)
 
     return final[:8]
+
+
+def tokens_texto(texto: str) -> set:
+    """
+    Todos os tokens exatos do texto (maiúsculos, sem acento), incluindo tokens
+    curtos (ex.: GT) e stopwords. Usado para matching exato: um token de regra
+    só casa se estiver integralmente presente no texto, evitando falsos
+    positivos por substring (ex.: PRODUTO casando em PRODUTOS, GT em STG).
+    """
+    texto = normalizar_texto(texto)
+    texto = remover_documentos(texto)
+    return set(re.findall(r"[A-Z0-9]+", texto))
+
+
+def tokens_nome(texto: str) -> List[str]:
+    """
+    Tokens "de nome" para montar when_all a partir do rótulo do fornecedor.
+    Mantém tokens curtos de 2 letras (ex.: GT, GK), remove stopwords e números.
+    """
+    texto = normalizar_texto(texto)
+    texto = remover_documentos(texto)
+
+    saida: List[str] = []
+    vistos = set()
+    for token in re.findall(r"[A-Z0-9]+", texto):
+        if token in STOPWORDS_REGRAS:
+            continue
+        if token.isdigit():
+            continue
+        if len(token) < 2:
+            continue
+        if token not in vistos:
+            vistos.add(token)
+            saida.append(token)
+
+    return saida[:4]
+
+
+def stem_token(token: str) -> str:
+    """
+    Normalização leve de plural: remove o "S" final de tokens com 4+ letras.
+    Assim DUCHA casa com DUCHAS e PRODUTO com PRODUTOS, sem abrir espaço para
+    falsos positivos de substring (GT continua diferente de STG).
+    """
+    t = normalizar_texto(token)
+    if len(t) > 3 and t.endswith("S"):
+        return t[:-1]
+    return t
+
+
+def tokens_texto_stems(texto: str) -> set:
+    """Conjunto de tokens do texto já normalizados para plural."""
+    return {stem_token(t) for t in tokens_texto(texto)}
+
+
+def e_token_especifico(token: str) -> bool:
+    """
+    True quando o token identifica fornecedor/pessoa (não é genérico de
+    processo, como PECAS, LAVA, JATO, CARTAO, STG...).
+    """
+    return normalizar_texto(token) not in TOKENS_GENERICOS
