@@ -1,4 +1,4 @@
-# Cashtrack Finance Automation
+﻿# Cashtrack Finance Automation
 
 Automacao em Python para importar, limpar, classificar e reconciliar transacoes OFX no Cashtrack com regras YAML, validacao antes do salvamento e trilha de diagnostico operacional.
 
@@ -51,40 +51,52 @@ Beneficios esperados:
 ```mermaid
 flowchart LR
     A[Arquivo OFX] --> B[Tratamento de descricoes]
-    B --> C[Importacao no Cashtrack]
-    C --> D[Leitura linha a linha]
+    B --> C[Importacao via API Numera]
+    C --> D[Leitura das linhas pendentes]
     D --> E[Match com regras YAML]
-    E --> F[Preenchimento automatico]
-    F --> G[Validacao pre-salvar]
-    G -->|OK| H[Lancamento salvo]
-    G -->|Falha| I[Pendencia + diagnostico]
-    I --> J[Aprendizado para novas regras]
+    E --> F[Plano + validacao de IDs]
+    F -->|OK| G[bulk-classify em lote]
+    F -->|Falha| H[Pendencia + diagnostico]
+    G --> I[Correcao de texto]
+    I --> J[Casamento a pagar / retirada socios]
+    H --> K[Revisao e nova regra YAML]
 ```
+
+> O fluxo ativo e o **Numera OS** (Laravel/Inertia) via API JSON autenticada por
+> sessao Playwright. O fluxo Selenium/Livewire em `_backup/legado_20261109/rpa/selenium_cashtrack_v5.py`
+> e **legado** e nao e mais usado pela entrada principal.
 
 ## Stack
 
 | Area | Tecnologias |
 | --- | --- |
-| Linguagem | Python |
-| Automacao web | Playwright, Selenium-compatible API |
+| Linguagem | Python 3.13 |
+| Sessao e automacao | Playwright (perfil persistente + APIRequestContext) |
+| Integracao | API JSON do Numera OS, Inertia props, CSRF |
 | Dados e regras | YAML, CSV, OFX |
 | Processamento | pandas, openpyxl |
 | Configuracao | python-dotenv |
-| Diagnostico | logs, screenshots, HTML snapshots, JSON/JSONL |
+| Diagnostico | logs, JSON/JSONL, resumo de execucao |
 
 ## Estrutura do projeto
 
 ```text
 concilia_cashtrack/
-|-- engine_regras/              # Motor de limpeza, normalizacao, matching e aprendizado
-|-- rpa/                        # Automacao do fluxo web no Cashtrack
+|-- engine_regras/              # Limpeza OFX, normalizacao e matching de regras
+|-- src/numera/                 # Integracao ativa com o Numera (sessao, OFX, classificacao)
+|-- src/cashtrack/              # CLI que orquestra o fluxo
+|-- rpa/                        # Entradas do fluxo (Wagner/OFX e Nero/OpenFinance)
+|-- scripts/                    # Rotinas auxiliares (a pagar, salarios, vales)
+|-- tests/                      # Suite minima (unittest)
 |-- Regras/                     # Politica e regras de classificacao YAML
-|-- cashtrack_ai_operacional/   # Specs, prompts e skills para evolucao assistida por IA
+|-- docs/                       # Documentacao tecnica e indice para IA
+|-- cashtrack_ai_operacional/   # Metodologia spec+skill (historico da fase Livewire)
+|-- _backup/legado_20261109/    # Fluxo Selenium/Livewire legado (nao usado)
 |-- requirements.txt            # Dependencias Python
 `-- README.md                   # Documentacao principal
 ```
 
-Pastas operacionais como `01_EntradaOFX/`, `02_Processado/`, `03_Saidas/`, `aprendizado/` e `diagnostics/` devem existir apenas no ambiente local ou em um ambiente privado, pois podem conter dados bancarios, logs e evidencias sensiveis.
+Pastas operacionais como `01_EntradaOFX/`, `02_Processado/`, `03_Saidas/`, `aprendizado/`, `diagnostics/` e `.perfis_playwright/` devem existir apenas no ambiente local ou em um ambiente privado, pois podem conter dados bancarios, logs, cookies e evidencias sensiveis.
 
 ## Principais modulos
 
@@ -93,9 +105,16 @@ Pastas operacionais como `01_EntradaOFX/`, `02_Processado/`, `03_Saidas/`, `apre
 | `engine_regras/tratador_ofx.py` | Le OFX, limpa `NAME`/`MEMO` e gera arquivo tratado para importacao |
 | `engine_regras/normalizacao.py` | Normaliza textos, remove documentos e sugere tokens para regras |
 | `engine_regras/matcher_regras.py` | Carrega YAML e identifica a melhor regra aplicavel |
-| `engine_regras/coletor_aprendizado.py` | Registra historico, itens sem regra e casos confirmados manualmente |
-| `rpa/playwright_cashtrack.py` | Entrada principal da automacao |
-| `rpa/selenium_cashtrack_v5.py` | Fluxo completo de login, importacao, classificacao e salvamento |
+| `src/numera/sessao_numera.py` | Login, sessao Playwright, CSRF e chamadas JSON ao Numera |
+| `src/numera/importar_ofx.py` | Previa, importacao e acompanhamento do lote OFX |
+| `src/numera/classificador_numera.py` | Pendentes, matching, plano e `bulk-classify` |
+| `src/numera/a_pagar.py` | Casamento de titulos "a pagar" com o extrato |
+| `src/numera/corrigir_texto.py` | Correcao do campo descricao dos lancamentos |
+| `src/cashtrack/conciliar_ofx_numera.py` | CLI e ordem completa das etapas |
+| `rpa/playwright_cashtrack.py` | Entrada principal (SICOOB WAGNER/OFX) |
+| `rpa/playwright_cashtrack_nero.py` | Entrada para SICOOB NERO (OpenFinance) |
+
+> Referencia detalhada, fluxo por fluxo: `docs/INDICE_PROJETO.md`.
 
 ## Como executar
 
@@ -126,87 +145,98 @@ playwright install
 
 ### 3. Configurar variaveis de ambiente
 
-Crie um arquivo `rpa/.env` com as credenciais e preferencias locais.
+Crie um arquivo `rpa/.env` (ou `.env` na raiz) com as credenciais e preferencias locais.
 
 ```env
-CASH_EMAIL=seu_email
-CASH_SENHA=sua_senha
-CASH_DO_IMPORT_OFX=true
+# --- Numera OS (fluxo ativo) ---
+NUMERA_URL=https://www.cashtrack.com.br
+CASHTRACK_USUARIO=seu_email
+CASHTRACK_SENHA=sua_senha
+CASHTRACK_PERFIL_PLAYWRIGHT=.perfis_playwright/cashtrack
+NUMERA_HEADLESS=true
+NUMERA_BANCO_ID=
 CASH_BANCO=NOME_DO_BANCO
-CASH_USE_YAML_RULES=true
 CASH_RULES_YAML=C:\caminho\para\Regras\regras_auto.yaml
-CASH_MAX_LINHAS=20
-CASH_AUTO_SALVAR=true
-CASH_KEEP_BROWSER_OPEN=true
-CASH_AUTO_APRENDER_PENDENTES=true
-CASH_AUTO_APRENDER_PENDENTES_TIMEOUT=90
 CASH_RULES_APRENDIDAS_YAML=C:\caminho\para\Regras\regras_aprendidas_auto.yaml
-CASH_FAST_MODE=true
-CASH_FIELD_SELECT_TIMEOUT=6
-CASH_FIELD_SELECT_RETRIES=1
-CASH_POST_SAVE_PAUSE=0.25
 ```
 
-Se o preenchimento estiver lento, o atalho mais simples e seguro e ativar `CASH_FAST_MODE=true`. Isso reduz os tempos de espera e corta retries longos no preenchimento de campos.
+`CASH_EMAIL`/`CASH_SENHA` continuam aceitos como fallback. O dominio oficial e
+`https://www.cashtrack.com.br`; o host antigo `os.numera.co` redireciona para ele.
+Defina `NUMERA_URL` explicitamente no `.env`.
 
-### Aprendizado manual com timeout
+> As variaveis `CASH_FAST_MODE`, `CASH_FIELD_SELECT_*`,
+> `CASH_AUTO_APRENDER_PENDENTES*` etc. pertencem ao fluxo **Selenium legado** e
+> nao tem efeito no fluxo Numera. Detalhes em `docs/AMBIENTE_E_EXECUCAO.md`.
 
-Quando `CASH_AUTO_APRENDER_PENDENTES=true`, o fluxo aguarda voce classificar as linhas sem regra.
+### Aprendizado de regras
 
-- se voce apenas deixar a automacao rodando, ela espera por ate `CASH_AUTO_APRENDER_PENDENTES_TIMEOUT` segundos e segue;
-- para aprender uma regra nova, **preencha os campos na tela e clique em Salvar no Cashtrack** — o sistema detecta o Salvar sozinho (via estado Livewire), sem precisar de ENTER no terminal;
-- ele recupera os IDs da classificacao (do formulario aberto ou do estado Livewire persistido apos o Salvar), valida os 5 campos obrigatorios e grava a regra em `Regras/regras_aprendidas_auto.yaml` e tambem em `Regras/regras_auto.yaml`;
-- a regra validada tambem entra em memoria na mesma execucao, entao ja pode ser usada nas proximas linhas do mesmo OFX;
-- se digitar `SKIP` no terminal, a linha fica pendente e a regra nao e criada.
+No fluxo ativo, o aprendizado operacional e feito por
+`scripts/aprender_da_conciliacao.py`: ele le lancamentos ja classificados no
+Numera, propoe regras no schema atual e so grava com `--aplicar`.
 
-Fluxo da captura manual:
-
-```text
-Linha sem regra → preenche na tela → Salvar no navegador
-   → RPA detecta o Salvar (sem ENTER) → captura IDs (formulário ou Livewire)
-   → valida → grava nos 2 YAMLs → ativa em memória
-```
-
-> Nao e preciso pressionar ENTER: enquanto voce preenche e salva no navegador,
-> o terminal perde o foco, entao o ENTER nao chegaria no `input()`. O RPA monitora
-> o navegador e detecta a linha salva automaticamente.
+O fluxo antigo (preencher na tela, Salvar e o RPA capturar os IDs via Livewire)
+pertence ao Selenium legado e **nao e mais usado**. A insercao manual continua
+valendo: edite `Regras/regras_auto.yaml` **antes do bloco `meta:`** e valide o
+YAML.
 
 ### 4. Executar automacao
 
 ```bash
+# SICOOB WAGNER: importa OFX + classifica + corrige texto
 python rpa/playwright_cashtrack.py
+
+# SICOOB NERO: so classifica o que ja chegou pelo OpenFinance
+python rpa/playwright_cashtrack_nero.py
+
+# Diagnostico sem escrita
+python -m src.cashtrack.conciliar_ofx_numera --somente-diagnostico --mostrar-navegador
+
+# Simulacao (previa + plano, sem gravar)
+python -m src.cashtrack.conciliar_ofx_numera --dry-run
 ```
 
 ## Auditoria e logs
 
-Cada execucao gera uma pasta `diagnostics/session_<data_hora>/` com a trilha completa:
+Cada execucao gera uma pasta `diagnostics/session_<data_hora>_ofx_numera/` com a trilha completa:
 
 | Arquivo | Conteudo |
 | --- | --- |
-| `audit.jsonl` | **Trilha de auditoria** — linhas sem regra, regras aprendidas/rejeitadas, origem da captura dos IDs |
-| `timeline.jsonl` | Linha do tempo tecnica dos eventos e tempos |
-| `summary.json` | Resumo do lote (linhas salvas, status, medias, regras que mais falharam) |
-| `replay_cases.jsonl` | Casos para reproduzir falhas |
-| `artifacts/` | Screenshots, HTML e JSON de diagnostico |
+| `audit.jsonl` | **Trilha de auditoria** — decisoes de regra, linhas sem regra/invalidas, fim da execucao |
+| `timeline.jsonl` | Linha do tempo tecnica dos eventos, paginas e tempos |
+| `summary.json` | Resumo do lote (importacao, plano, linhas salvas, falhas, correcao) |
+| `replay_cases.jsonl` | Casos para reproduzir falhas de matching/classificacao |
+| `execucao.txt` | Espelho legivel do terminal, com timestamp |
 
-Em `aprendizado/` ficam os CSVs: `aprendizado_ofx.csv`, `fila_sem_regra.csv`,
-`fila_manual_confirmado.csv`.
+O fluxo legado tambem gerava `artifacts/` (screenshots/HTML); o fluxo ativo **nao** cria essa pasta.
 
-Para auditar uma linha basta procurar o txid em `audit.jsonl` e cruzar com os CSVs
-de `aprendizado/`.
+Os CSVs `aprendizado_ofx.csv`, `fila_sem_regra.csv` e `fila_manual_confirmado.csv`
+em `aprendizado/` pertencem ao coletor **legado**. No fluxo ativo, a rastreabilidade
+principal e `audit.jsonl` + `timeline.jsonl`.
 
-## Para agentes de IA (evolucao assistida)
+Para auditar uma linha, procure o `id` em `audit.jsonl` e cruze com
+`timeline.jsonl` e `replay_cases.jsonl`. Detalhes em `docs/DIAGNOSTICO_E_AUDITORIA.md`.
 
-Este projeto tem documentacao propria para quem for alterar ou evoluir o codigo:
+## Documentacao para agentes de IA
 
-- `AGENTS.md` — instrucoes obrigatorias de trabalho (leitura antes de editar, regras, validacao);
-- `cashtrack_ai_operacional/specs/` — especificacoes do fluxo e dos dropdowns;
-- `cashtrack_ai_operacional/skills/` — metodos de execucao (classificacao YAML, insercao de regra,
-  validacao pre-salvar, debug de dropdown, logs e diagnosticos);
-- `cashtrack_ai_operacional/prompts/` — modelos de prompt para usar com IA;
-- `cashtrack_ai_operacional/exemplos/` — exemplos praticos de uso.
+O ponto de entrada obrigatorio e **`docs/INDICE_PROJETO.md`**. Ele separa o que e
+ativo do que e legado e aponta o documento certo por assunto.
 
-Qualquer IA (ou pessoa) deve ler `AGENTS.md` e os arquivos indicados la antes de alterar qualquer arquivo.
+| Documento | Conteudo |
+| --- | --- |
+| `docs/INDICE_PROJETO.md` | Mapa do projeto e hierarquia de verdade |
+| `docs/ARQUITETURA.md` | Camadas, geracoes e dependencias |
+| `docs/MODULOS.md` | Referencia de modulos e funcoes |
+| `docs/FLUXOS.md` | Passo a passo dos fluxos |
+| `docs/CONTRATOS_DADOS.md` | OFX, YAML, payloads e diagnosticos |
+| `docs/AMBIENTE_E_EXECUCAO.md` | Variaveis, comandos e validacao |
+| `docs/DIAGNOSTICO_E_AUDITORIA.md` | Logs e investigacao |
+| `docs/ESTADO_ATUAL_E_RISCOS.md` | Pendencias e riscos conhecidos |
+| `docs/GLOSSARIO.md` | Vocabulario do dominio |
+| `tests/README.md` | Suite minima de testes e como rodar |
+| `AGENTS.md` | Regras de trabalho (leitura antes de editar) |
+
+`cashtrack_ai_operacional/` guarda a metodologia spec+skill da fase Livewire e
+deve ser lida como **historico**, nao como descricao do fluxo atual.
 
 ## Exemplo de regra YAML
 
@@ -278,12 +308,17 @@ Para abrir o projeto no GitHub, publique somente codigo, documentacao e exemplos
 
 ## Roadmap
 
-- adicionar testes automatizados para normalizacao e matching de regras;
-- criar `Regras/regras_exemplo.yaml` com dados ficticios;
-- separar a automacao em comandos CLI;
+- expandir a suite de testes (hoje cobre normalizacao, matching e tratador OFX);
+- manter `Regras/regras_exemplo.yaml` com dados ficticios;
+- separar a automacao em comandos CLI menores;
 - gerar relatorio consolidado por lote;
 - criar dashboard de metricas da conciliacao;
-- documentar um fluxo de homologacao antes de rodar em producao.
+- documentar um fluxo de homologacao antes de rodar em producao;
+- remover ou isolar o fluxo Selenium/Livewire legado;
+- alinhar o dominio oficial (`NUMERA_URL`) e o `example.env`;
+- definir politica de forma de pagamento sem fallback silencioso para PIX.
+
+Pendencias detalhadas: `docs/ESTADO_ATUAL_E_RISCOS.md`.
 
 ## Autor
 

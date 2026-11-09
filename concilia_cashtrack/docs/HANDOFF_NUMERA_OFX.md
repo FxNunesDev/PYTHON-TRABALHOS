@@ -1,13 +1,22 @@
-# Handoff — Numera OS (novo CashTrack) + fluxo OFX
+﻿# Handoff — Numera OS (novo CashTrack) + fluxo OFX
+
+> Documento de handoff da migração. Para o mapa atual do projeto, comece em
+> `docs/INDICE_PROJETO.md`.
+>
+> **Domínio oficial confirmado:** `https://www.cashtrack.com.br`.
+> O host antigo `os.numera.co` responde com redirect para o domínio atual; o
+> código adota a origem canônica depois do login
+> (`SessaoNumera._adotar_origem_canonica`).
 
 ## Contexto
 
-O CashTrack migrou para o **Numera OS** (`https://os.numera.co`), app **Laravel +
+O CashTrack migrou para o **Numera OS** (`https://www.cashtrack.com.br`), app **Laravel +
 Inertia/Vue**, sem Livewire. Todos os seletores antigos
 (`selectedLancamentos`, `salvarRecebimentoBatch`, TomSelect etc.) **nao valem mais**.
 
-O fluxo OFX deste repositorio (`rpa/selenium_cashtrack_v5.py`) agora vive em
-`src/numera/` e fala com a API JSON autenticada por sessao.
+O fluxo OFX antigo (Selenium/Livewire) foi movido para
+`_backup/legado_20261109/`. O fluxo atual vive em `src/numera/` e fala com a API
+JSON autenticada por sessao.
 
 ## Arquitetura criada
 
@@ -22,7 +31,7 @@ O fluxo OFX deste repositorio (`rpa/selenium_cashtrack_v5.py`) agora vive em
 ## Configuracao (.env — nunca versionar)
 
 ```env
-NUMERA_URL=https://os.numera.co
+NUMERA_URL=https://www.cashtrack.com.br
 CASHTRACK_USUARIO=...
 CASHTRACK_SENHA=...
 CASHTRACK_PERFIL_PLAYWRIGHT=.perfis_playwright/cashtrack

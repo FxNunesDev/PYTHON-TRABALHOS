@@ -35,8 +35,9 @@ from typing import Optional
 # CONFIG
 # =========================================================
 
-INPUT_DIR_DEFAULT = r"C:\Users\Usuario\Desktop\PYTHON TRABALHOS\concilia_cashtrack\01_EntradaOFX\ofx"
-OUTPUT_DIR_DEFAULT = r"C:\Users\Usuario\Desktop\PYTHON TRABALHOS\concilia_cashtrack\01_EntradaOFX\ofx_tratado"
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+INPUT_DIR_DEFAULT = PROJECT_ROOT / "01_EntradaOFX" / "ofx"
+OUTPUT_DIR_DEFAULT = PROJECT_ROOT / "01_EntradaOFX" / "ofx_tratado"
 
 ENV_INPUT_FILE = "CASH_OFX_INPUT_FILE"
 ENV_OUTPUT_FILE = "CASH_OFX_OUTPUT_FILE"
@@ -521,13 +522,13 @@ def montar_caminhos() -> tuple[Path, Path]:
     if input_file_env:
         input_path = Path(input_file_env)
     else:
-        input_dir = Path(os.getenv(ENV_INPUT_DIR, INPUT_DIR_DEFAULT))
+        input_dir = Path(os.getenv(ENV_INPUT_DIR, str(INPUT_DIR_DEFAULT)))
         input_path = achar_arquivo_mais_recente(input_dir)
 
     if output_file_env:
         output_path = Path(output_file_env)
     else:
-        output_dir = Path(os.getenv(ENV_OUTPUT_DIR, OUTPUT_DIR_DEFAULT))
+        output_dir = Path(os.getenv(ENV_OUTPUT_DIR, str(OUTPUT_DIR_DEFAULT)))
         output_dir.mkdir(parents=True, exist_ok=True)
         output_path = output_dir / f"{input_path.stem}_tratado.ofx"
 

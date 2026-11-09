@@ -1,5 +1,15 @@
 # Cashtrack IA Operacional
 
+> **Documentação histórica (fase Livewire/Selenium).**
+> O fluxo ativo hoje é o **Numera OS** via API JSON, documentado em
+> `../docs/INDICE_PROJETO.md`. As specs/skills desta pasta descrevem o
+> comportamento da automação de tela antiga (dropdowns, Salvar, captura via
+> Livewire) e não devem ser usadas como fonte de verdade do fluxo atual.
+> Os arquivos Selenium citados aqui foram movidos para
+> `../_backup/legado_20261109/`.
+> Mantidas por histórico e por ainda explicarem o matching YAML e a política de
+> regras.
+
 Estrutura profissional para usar **spec-driven + skills** no projeto Cashtrack.
 
 ## Objetivo
