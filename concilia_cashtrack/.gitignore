@@ -4,6 +4,11 @@ venv/
 .env
 *.env
 rpa/.env
+**/.env.*
+**/senhas/
+**/passwords/
+**/credentials/
+**/secrets/
 
 # Perfil persistente do Playwright (contem cookies/sessao autenticada)
 .perfis_playwright/
@@ -32,6 +37,9 @@ __pycache__/
 03_Saidas/
 aprendizado/
 diagnostics/
+_backup/
+Regras/_backup_*/
+Regras/_arquivadas/
 
 # Regras reais da operacao
 Regras/regras_auto.yaml
@@ -48,6 +56,7 @@ Regras/regras_aprendidas_numera.yaml
 *.html
 *.jsonl
 *.log
+docs/historico/concilia_cashtrack.md
 
 # Permitir exemplos e documentacao publica
 !docs/prints/.gitkeep
