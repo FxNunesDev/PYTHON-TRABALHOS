@@ -22,6 +22,9 @@ data7_monitor/saida/
 **/saida/
 **/tmp_edge_pdf_profile/
 
+# Backup duplicado do MP3 downloader (cópia manual, não versionar)
+/_BACKUP_MP3_DOWNLOADER_DUPLICADO_14-08-2026/
+
 # Resumos locais de contexto do projeto
 RESUMO_CONTEXTO_PROJETO.json
 RESUMO_CONTEXTO_PROJETO.md
