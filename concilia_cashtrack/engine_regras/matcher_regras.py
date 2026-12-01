@@ -1,5 +1,6 @@
 import os
 import re
+from functools import lru_cache
 from typing import Any, Dict, List, Optional
 
 import yaml
@@ -52,17 +53,22 @@ def carregar_yaml_regras(path: str) -> List[Dict[str, Any]]:
     return saida
 
 
-def _tokens_normalizados_regra(regra: Dict[str, Any]) -> List[str]:
-    """Tokens normalizados e sem duplicatas do when_all (números são ignorados)."""
+@lru_cache(maxsize=4096)
+def _normalizar_tokens_regra(tokens: tuple[str, ...]) -> tuple[str, ...]:
     saida: List[str] = []
     vistos = set()
-    for token in (regra.get("when_all") or []):
-        nt = normalizar_texto(str(token))
+    for token in tokens:
+        nt = normalizar_texto(token)
         if not nt or nt in vistos or nt.isdigit():
             continue
         vistos.add(nt)
         saida.append(nt)
-    return saida
+    return tuple(saida)
+
+
+def _tokens_normalizados_regra(regra: Dict[str, Any]) -> List[str]:
+    """Tokens normalizados e sem duplicatas do when_all (números são ignorados)."""
+    return list(_normalizar_tokens_regra(tuple(str(token) for token in (regra.get("when_all") or []))))
 
 
 def _token_presente(token: str, texto_normalizado: str, texto_stems: set, texto_tokens: set) -> bool:

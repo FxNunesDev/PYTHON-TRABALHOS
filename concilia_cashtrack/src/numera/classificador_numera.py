@@ -243,6 +243,15 @@ def e_receita(row: Dict[str, Any]) -> bool:
         return False
 
 
+def e_entrada_movidA(row: Dict[str, Any]) -> bool:
+    """Trava entradas OFX da Movida; despesas que citam Movida continuam livres."""
+    texto = " ".join(str(row.get(chave) or "") for chave in ("desc", "description", "memo", "name")).upper()
+    if "MOVIDA" not in texto:
+        return False
+    marcadores = ("RECEBIMENTO", "RECEBIDA", "ENTRADA", "CREDITO", "CRÉDITO")
+    return e_receita(row) or any(marcador in texto for marcador in marcadores)
+
+
 def e_transferencia(row: Dict[str, Any]) -> bool:
     """Identifica transferencias entre contas que nao devem ser classificadas.
 
@@ -279,7 +288,7 @@ def listar_pendentes(
             periodos = [f"{hoje.year:04d}-{hoje.month:02d}"]
         itens = _listar_pendentes_via_transactions(sessao, periodos, diag=diag)
 
-    receitas = [r for r in itens if e_receita(r)]
+    receitas = [r for r in itens if e_receita(r) or e_entrada_movidA(r)]
     if receitas:
         mensagem = f"⏭️ [receitas] {len(receitas)} receita(s) pulada(s) (baixa vem da planilha)"
         print(mensagem, flush=True)
@@ -294,7 +303,7 @@ def listar_pendentes(
                 ],
             )
 
-    return [r for r in itens if not e_receita(r)]
+    return [r for r in itens if not (e_receita(r) or e_entrada_movidA(r))]
 
 
 def _listar_pendentes_via_conciliador(
@@ -449,7 +458,10 @@ def match_regra_inteligente(
 
         # Estrito (todos) OU o token principal (primeiro/nome) presente,
         # casando ao menos 2 tokens e metade da regra.
-        forte = primeiro_presente and len(presentes) >= 2 and razao >= 0.5
+        forte = (
+            e_token_especifico(tokens[0]) and primeiro_presente
+            and len(presentes) >= 2 and razao >= 0.5
+        )
         if not (todos or forte):
             continue
 
@@ -534,19 +546,38 @@ def planejar(
     invalidas: List[Dict[str, Any]] = []
     transferencias: List[Dict[str, Any]] = []
 
-    from src.numera.corrigir_texto import limpar_texto_movimentacao
+    from src.numera.corrigir_texto import (
+        documento_sem_texto, limpar_texto_movimentacao, texto_digitado_identificavel,
+    )
 
     for row in itens:
         item = normalizar_item(row)
         if not item["id"] or not item["desc"]:
             continue
         is_transfer = e_transferencia(item)
-        alias = _alias_documento(item["desc"])
-        texto_match = alias or limpar_texto_movimentacao(item["desc"]) or item["desc"]
+        if documento_sem_texto(item["desc"]) and not match_regra_por_documento(item["desc"], regras):
+            sem_regra.append({**item, "motivo": "documento_sem_regra_explicita"})
+            if hasattr(mapa, "auditoria"):
+                mapa.auditoria(
+                    "linha_sem_regra", id=item["id"], descricao_original=item["desc"],
+                    motivo="documento_sem_regra_explicita",
+                )
+            continue
+        digitado = texto_digitado_identificavel(item["desc"])
+        if re.match(r"^PIX\s+ENVIADO\b", item["desc"], re.IGNORECASE) and not digitado:
+            sem_regra.append({**item, "motivo": "texto_digitado_nao_identificavel"})
+            if hasattr(mapa, "auditoria"):
+                mapa.auditoria(
+                    "linha_sem_regra", id=item["id"], descricao_original=item["desc"],
+                    motivo="texto_digitado_nao_identificavel",
+                )
+            continue
+        alias = None if digitado else _alias_documento(item["desc"])
+        texto_match = digitado or alias or limpar_texto_movimentacao(item["desc"]) or item["desc"]
         item["texto_match"] = texto_match
         if alias:
             item["alias_match"] = alias
-        regra = match_regra_por_documento(item["desc"], regras) if regras else None
+        regra = match_regra_por_documento(item["desc"], regras) if regras and not digitado else None
         if regra:
             item["gatilho_regra"] = "documento"
         else:

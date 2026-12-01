@@ -3454,13 +3454,12 @@ rules:
 - id: R296
   when_all:
   - MARIO
-  - MECANICO
   set:
-    tipo_id: '4'
-    categoria_id: '128352'
-    contact_id: 123441
-    centro_id: '1655'
-    forma_pagamento: '1'
+    category_id: '135834'
+    contact_id: '123441'
+    cost_center_id: '6764'
+    payment_method_id: '10'
+    dre_group_id: '21'
   stats:
     n: 42
   exemplo_detalhes: MARIO MECANICO 1602 A 2002 - PIX
@@ -4250,7 +4249,6 @@ rules:
 - id: R327
   when_all:
   - JURANDIR
-  - AJUDANTE
   set:
     category_id: '135834'
     contact_id: '143930'
@@ -4338,3 +4336,109 @@ rules:
   stats:
     n: 1
   exemplo_detalhes: ELVANDE PREPARADOR CP
+- id: R334
+  when_all:
+  - PABLO
+  - WILLIAN
+  - SEM
+  set:
+    category_id: '135834'
+    contact_id: '147620'
+    cost_center_id: '6769'
+    payment_method_id: '10'
+    dre_group_id: '21'
+  stats:
+    n: 3
+  exemplo_detalhes: PABLO WILLIAN SEM 0911 a 1311
+- id: R337
+  when_all:
+  - PABLO
+  - WILLIAM
+  - SEM
+  set:
+    category_id: '135834'
+    contact_id: '147620'
+    cost_center_id: '6769'
+    payment_method_id: '10'
+    dre_group_id: '21'
+  stats:
+    n: 0
+  exemplo_detalhes: PABLO WILLIAM ADIANTAMENTO
+- id: R339_PABLO_WILLIAN_ADIANTAMENTO
+  when_all:
+  - PABLO
+  - WILLIAN
+  - ADIANTAMENTO
+  set:
+    category_id: '135834'
+    contact_id: '147620'
+    cost_center_id: '6769'
+    payment_method_id: '10'
+    dre_group_id: '21'
+  stats:
+    n: 0
+  exemplo_detalhes: PABLO WILLIAN ADIANTAMENTO
+- id: R340_PABLO_WILLIAM_ADIANTAMENTO
+  when_all:
+  - PABLO
+  - WILLIAM
+  - ADIANTAMENTO
+  set:
+    category_id: '135834'
+    contact_id: '147620'
+    cost_center_id: '6769'
+    payment_method_id: '10'
+    dre_group_id: '21'
+  stats:
+    n: 0
+  exemplo_detalhes: PABLO WILLIAM ADIANTAMENTO
+- id: R335
+  when_all:
+  - EVILLEN
+  set:
+    category_id: '135834'
+    contact_id: '149773'
+    cost_center_id: '6774'
+    payment_method_id: '10'
+    dre_group_id: '21'
+  stats:
+    n: 1
+  exemplo_detalhes: EVILLEN ACABADORA 0211 a 0611
+- id: R337_DATA7_VALIDADA
+  when_all:
+  - DATA7
+  - SISTEMA
+  set:
+    tipo_id: '1'
+    categoria_id: '128321'
+    fornecedor_id: '95043'
+    centro_id: '1627'
+    forma_pagamento: '2'
+  stats:
+    n: 1
+  exemplo_detalhes: DATA7 SISTEMA
+- id: R338_YAN_VALIDADA
+  when_all:
+  - YAN
+  set:
+    category_id: '135834'
+    contact_id: '152751'
+    cost_center_id: '6766'
+    payment_method_id: '10'
+    dre_group_id: '21'
+  stats:
+    n: 1
+  exemplo_detalhes: YAN EMPAPELADOR 1611 a 2211
+- id: R336
+  when_all:
+  - FERNANDO
+  - COLORISTA
+  set:
+    category_id: '135834'
+    contact_id: '152753'
+    cost_center_id: '6766'
+    payment_method_id: '10'
+    dre_group_id: '21'
+  stats:
+    n: 1
+  exemplo_detalhes: FERNANDO COLORISTA 4 DIAS 1211 A 1511
